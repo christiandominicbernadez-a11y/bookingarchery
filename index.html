@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CSU Archery Club | Equipment Reservations</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- Login screen -->
+  <main id="login-screen" class="login-layout">
+    <div class="login-decoration decoration-top"></div>
+    <div class="login-decoration decoration-bottom"></div>
+    <section class="login-card">
+      <div class="logo-wrap">
+        <img src="assets/CSU_-_AC_Emblem.png" alt="CSU Archery Club emblem" class="club-logo"
+             onerror="this.style.display='none'; document.getElementById('logo-fallback').style.display='grid';">
+        <div class="login-brand"><strong>CSU<b>AC</b></strong><small>CARAGA STATE UNIVERSITY<br>ARCHERY CLUB</small></div>
+        <div id="logo-fallback" class="logo-fallback" aria-label="CSU AC logo">CSU<br><span>AC</span></div>
+      </div>
+      <p class="eyebrow centered">CARAGA STATE UNIVERSITY</p>
+      <h1>Reserve your<br><em>next session.</em></h1>
+      <p class="login-description">Book archery equipment ahead of time, so your practice starts the moment you arrive.</p>
+
+      <form id="login-form">
+        <label for="member-id">Student ID / Member ID</label>
+        <div class="input-wrap">
+          <span class="input-icon" aria-hidden="true">♙</span>
+          <input id="member-id" name="member-id" type="text" placeholder="e.g. 261-01097" autocomplete="username" required>
+        </div>
+        <button class="button button-gold full-width" type="submit">Continue <span>→</span></button>
+        <p id="login-message" class="form-message" role="status"></p>
+      </form>
+
+      <div class="notice">
+        <span class="notice-icon">ⓘ</span>
+        <p><strong>Bring your physical ID.</strong> It will be checked at the Archery Club equipment room when you pick up your bow.</p>
+      </div>
+      <div class="privacy-note"><span>♧</span> Your ID is used only to manage your club reservations.</div>
+      <button class="officer-link" id="officer-access" type="button">♙ Officer access</button>
+      
+    </section>
+    <div class="login-side-brand"><span>CSU</span><small>ARCHERY CLUB</small></div>
+  </main>
+
+  <!-- Main application -->
+  <div id="app-screen" class="app-screen hidden">
+    <header class="topbar">
+      <a href="#" class="brand" aria-label="CSU Archery Club home" data-page="dashboard">
+        <img src="assets/CSU_-_AC_Emblem.png" alt="" onerror="this.style.display='none'">
+        <span class="brand-text"><strong>CSU<b>AC</b></strong><small>CARAGA STATE UNIVERSITY<br>ARCHERY CLUB</small></span>
+      </a>
+      <nav class="nav-links">
+        <button class="nav-link active" data-page="dashboard">Dashboard</button>
+        <button class="nav-link" data-page="equipment">Equipment</button>
+        <button class="nav-link" id="sign-out">⇥ &nbsp; Sign out</button>
+      </nav>
+    </header>
+
+    <main class="main-content">
+      <section id="dashboard-page" class="page">
+        <section class="hero">
+          <div class="hero-copy">
+            <p class="eyebrow light">MEMBER DASHBOARD</p>
+            <h1>Good day,<br><em id="welcome-id">Archer.</em></h1>
+            <p>Your equipment is ready when you are. Keep your practice consistent, one focused session at a time.</p>
+            <button class="button button-gold" data-page="equipment">Browse equipment <span>→</span></button>
+          </div>
+          <div class="target-art" aria-hidden="true">
+            <div class="target-ring ring-one"></div><div class="target-ring ring-two"></div>
+            <div class="target-ring ring-three"></div><div class="target-ring ring-four"></div>
+            <div class="arrow-line"></div>
+          </div>
+        </section>
+
+        <section class="dashboard-cards">
+          <article class="rule-card">
+            <p class="eyebrow">✧ &nbsp; 3-DAY RULE</p>
+            <div class="rule-count"><span id="rule-count">0</span><small>/ 1</small></div>
+            <h3>Bow reservation used</h3>
+            <p>Each member can reserve one bow every three days.</p>
+            <div class="rule-progress"><span id="rule-progress"></span></div>
+          </article>
+          <article class="next-card">
+            <p class="eyebrow">▦ &nbsp; YOUR NEXT BOOKING</p>
+            <div id="next-booking" class="next-booking">
+              <div class="booking-icon">◇</div>
+              <div><h3>No booking yet</h3><p>Choose a bow and reserve your next practice.</p></div>
+              <button class="text-button" data-page="equipment">Explore &nbsp; ›</button>
+            </div>
+          </article>
+        </section>
+
+        <section class="section-heading">
+          <div><p class="eyebrow">YOUR ACTIVITY</p><h2>My reservations</h2></div>
+          <button class="text-button" data-page="equipment">Book equipment →</button>
+        </section>
+        <div id="my-reservations" class="reservation-list"></div>
+      </section>
+
+      <section id="equipment-page" class="page hidden">
+        <div class="equipment-heading">
+          <div><h1>Choose your <em>equipment.</em></h1><p>Browse the club collection and find the right bow for your next session.</p></div>
+          <div class="legend"><span><i class="dot available-dot"></i> Available</span><span><i class="dot reserved-dot"></i> Reserved</span></div>
+        </div>
+        <div class="filter-row">
+          <div class="filter-buttons">
+            <button class="filter-button active" data-filter="All">All</button>
+            <button class="filter-button" data-filter="Recurve">Recurve</button>
+            <button class="filter-button" data-filter="PVC">PVC</button>
+          </div>
+          <span id="bow-count" class="muted">10 bows in collection</span>
+        </div>
+        <div id="equipment-list" class="equipment-grid"></div>
+      </section>
+    </main>
+    <footer class="footer">CSU ARCHERY CLUB <span>•</span> EQUIPMENT RESERVATIONS</footer>
+  </div>
+
+  <!-- Reservation modal -->
+  <div id="reservation-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-card">
+      <button class="modal-close" id="close-modal" aria-label="Close">×</button>
+      <div class="modal-bow-art"><img id="modal-bow-image" src="assets/pvc-bow.jpg" alt="Selected bow"></div>
+      <p class="eyebrow">EQUIPMENT RESERVATION</p>
+      <h2 id="modal-title">Reserve your bow.</h2>
+      <p id="modal-bow-description" class="muted"></p>
+      <form id="reservation-form">
+        <input type="hidden" id="selected-bow-id">
+        <label for="reservation-date">Reservation date</label>
+        <input id="reservation-date" type="date" required>
+        <label for="time-slot">Time slot</label>
+        <select id="time-slot" required>
+          <option value="08:00–10:00">08:00–10:00</option>
+          <option value="10:00–12:00">10:00–12:00</option>
+          <option value="12:00–14:00">12:00–14:00</option>
+          <option value="14:00–16:00">14:00–16:00</option>
+          <option value="16:00–18:00">16:00–18:00</option>
+        </select>
+        <p id="availability-summary" class="availability-summary" aria-live="polite">Choose a date to see available bows.</p>
+        <p id="reservation-message" class="form-message" role="status"></p>
+        <button class="button button-gold full-width" type="submit">Confirm reservation <span>→</span></button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Simple demo officer panel -->
+  <div id="officer-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="officer-title">
+    <div class="modal-card">
+      <button class="modal-close" id="close-officer-modal" aria-label="Close">×</button>
+      <p class="eyebrow">CSU-AC</p>
+      <h2 id="officer-title">Officer access</h2>
+      <p class="muted">Sign in with authorized officer credentials to manage club reservations.</p>
+      <form id="officer-form">
+        <label for="officer-password">Officer password</label>
+        <input id="officer-password" type="password" placeholder="Enter officer password" required>
+        <p id="officer-message" class="form-message" role="status"></p>
+        <button class="button button-gold full-width" type="submit">Continue <span>→</span></button>
+      </form>
+      <div id="officer-dashboard" class="officer-dashboard hidden">
+        <h3>Reservation overview</h3>
+        <div id="admin-reservations"></div>
+        <button id="clear-demo-button" class="button button-outline full-width" type="button">Clear demo reservations</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

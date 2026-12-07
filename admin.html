@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CSU Archery Club | Officer Dashboard</title>
+  <link rel="stylesheet" href="admin.css">
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="side-brand"><img src="assets/CSU_-_AC_Emblem.png" alt="CSU-AC emblem"><div><strong>CSU<b>AC</b></strong><small>ARCHERY CLUB</small></div></div>
+    <nav>
+      <button class="side-link active" data-view="dashboard"><span>⌂</span> Dashboard</button>
+      <button class="side-link" data-view="reservations"><span>▦</span> Reservations</button>
+      <button class="side-link" data-view="equipment"><span>⌁</span> Equipment</button>
+      <button class="side-link" data-view="members"><span>♙</span> Members</button>
+    </nav>
+    <div class="sidebar-footer"><strong>CSU</strong><small>CARAGA STATE UNIVERSITY<br>ARCHERY CLUB</small></div>
+  </aside>
+  <div class="workspace">
+    <header class="topbar"><a class="admin-top-logo" href="#" aria-label="CSU Archery Club dashboard"><img src="assets/CSU_-_AC_Emblem.png" alt="CSU Archery Club emblem"><span class="brand-text"><strong>CSU<b>AC</b></strong><small>CARAGA STATE UNIVERSITY<br>ARCHERY CLUB</small></span></a><div class="top-actions"><span class="officer-pill">● Officer</span><button id="refresh">↻ Refresh</button><button id="reset-data" class="reset-data-button">Reset Data</button><button id="exit">⇥ Lock &amp; exit</button></div></header>
+    <main class="content">
+      <section class="welcome-banner"><div><p class="eyebrow">OFFICER DASHBOARD</p><h1 id="welcome-title">All <em>reservations.</em></h1><p>Manage reservations, equipment, and club access from your officer dashboard.</p></div><div class="target-art" aria-hidden="true"><i></i><i></i><i></i><i></i><b></b></div></section>
+      <section class="stats-grid">
+        <article class="stat-card"><span class="stat-icon">▦</span><div><strong id="total-count">0</strong><small>TOTAL RESERVATIONS</small></div><span class="stat-arrow">→</span></article>
+        <article class="stat-card"><span class="stat-icon">◷</span><div><strong id="upcoming-count">0</strong><small>UPCOMING RESERVATIONS</small></div><span class="stat-arrow">→</span></article>
+        <article class="stat-card"><span class="stat-icon">⌁</span><div><strong id="bow-count">10</strong><small>TOTAL BOWS</small></div><span class="stat-arrow">→</span></article>
+        <article class="stat-card"><span class="stat-icon">♙</span><div><strong id="member-count">0</strong><small>MEMBERS WITH BOOKINGS</small></div><span class="stat-arrow">→</span></article>
+      </section>
+      <section class="toolbar"><label class="search"><span>⌕</span><input id="search" type="search" placeholder="Search by member ID, reference number, or bow name..."></label><label class="date-filter">▦ <input type="date" id="date-filter" aria-label="Filter by date"></label><button class="clear-filter" id="clear-filter">Clear filters</button></section>
+      <section class="table-panel"><div class="panel-heading"><div><span class="panel-icon">▦</span><h2 id="table-title">Recent Reservations</h2></div><span id="result-count">0 reservations</span></div>
+        <div class="table-scroll"><table><thead><tr><th>REFERENCE #</th><th>MEMBER ID</th><th>BOW NAME</th><th>BOW TYPE</th><th>DATE</th><th>TIME SLOT</th><th>PICKUP LOCATION</th><th>STATUS</th><th></th></tr></thead><tbody id="reservation-rows"></tbody></table></div>
+        <div id="empty-state" class="empty-state"><div class="empty-icon">◇</div><h3>No reservations found</h3><p>Reservations will appear here once members book equipment.</p></div>
+      </section>
+      <section class="secondary-panel hidden" id="equipment-panel">
+        <div class="panel-heading"><div><span class="panel-icon">⌁</span><h2>Manage bookable bows</h2></div><span id="equipment-count-label">10 bows</span></div>
+        <p class="inventory-help">Add new bows to make them available to members, or remove bows that should no longer be bookable. Existing reservation history is preserved.</p>
+        <form id="add-bow-form" class="add-bow-form">
+          <label>Bow name<input id="bow-name" type="text" placeholder="e.g. Recurve 11" required maxlength="60"></label>
+          <label>Bow type<input id="bow-type" type="text" placeholder="e.g. Recurve, PVC, Compound" required maxlength="40"></label>
+          <label>Draw weight<input id="bow-weight" type="text" placeholder="e.g. 28–40 lbs" required maxlength="40"></label>
+          <label>Location<input id="bow-location" type="text" placeholder="e.g. Equipment Room A" required maxlength="80"></label>
+          <label class="wide-field">Description (optional)<input id="bow-description" type="text" placeholder="Short description for members" maxlength="180"></label>
+          <button type="submit" class="add-bow-button">＋ Add bow</button>
+        </form>
+        <div id="equipment-list" class="equipment-list"></div>
+      </section>
+      <section class="secondary-panel hidden" id="members-panel"><div class="panel-heading"><div><span class="panel-icon">♙</span><h2>Members</h2></div><span id="members-result">Authorized members</span></div><p class="members-note">Member access is controlled by the authorized CSU-AC member ID registry.</p></section>
+    </main>
+  </div>
+  <script src="admin.js"></script>
+</body></html>
