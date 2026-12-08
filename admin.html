@@ -6,6 +6,9 @@
   <link rel="stylesheet" href="admin.css">
 </head>
 <body>
+  <div id="setup-banner" class="setup-banner hidden">The dashboard is not connected to its database yet. Open <code>config.js</code> and paste your Supabase Project URL and anon key.</div>
+  <div id="toast-stack" class="toast-stack" aria-live="polite"></div>
+  <div id="page-content" class="hidden">
   <aside class="sidebar">
     <div class="side-brand"><img src="assets/CSU_-_AC_Emblem.png" alt="CSU-AC emblem"><div><strong>CSU<b>AC</b></strong><small>ARCHERY CLUB</small></div></div>
     <nav>
@@ -17,7 +20,7 @@
     <div class="sidebar-footer"><strong>CSU</strong><small>CARAGA STATE UNIVERSITY<br>ARCHERY CLUB</small></div>
   </aside>
   <div class="workspace">
-    <header class="topbar"><a class="admin-top-logo" href="#" aria-label="CSU Archery Club dashboard"><img src="assets/CSU_-_AC_Emblem.png" alt="CSU Archery Club emblem"><span class="brand-text"><strong>CSU<b>AC</b></strong><small>CARAGA STATE UNIVERSITY<br>ARCHERY CLUB</small></span></a><div class="top-actions"><span class="officer-pill">● Officer</span><button id="refresh">↻ Refresh</button><button id="reset-data" class="reset-data-button">Reset Data</button><button id="exit">⇥ Lock &amp; exit</button></div></header>
+    <header class="topbar"><a class="admin-top-logo" href="#" aria-label="CSU Archery Club dashboard"><img src="assets/CSU_-_AC_Emblem.png" alt="CSU Archery Club emblem"><span class="brand-text"><strong>CSU<b>AC</b></strong><small>CARAGA STATE UNIVERSITY<br>ARCHERY CLUB</small></span></a><div class="top-actions"><span class="officer-pill" id="live-status">○ Connecting…</span><button id="enable-alerts" title="Show a pop-up for new bookings while this page is open in another tab">🔔 Alerts</button><button id="refresh">↻ Refresh</button><button id="reset-data" class="reset-data-button">Reset Data</button><button id="exit">⇥ Lock &amp; exit</button></div></header>
     <main class="content">
       <section class="welcome-banner"><div><p class="eyebrow">OFFICER DASHBOARD</p><h1 id="welcome-title">All <em>reservations.</em></h1><p>Manage reservations, equipment, and club access from your officer dashboard.</p></div><div class="target-art" aria-hidden="true"><i></i><i></i><i></i><i></i><b></b></div></section>
       <section class="stats-grid">
@@ -44,8 +47,11 @@
         </form>
         <div id="equipment-list" class="equipment-list"></div>
       </section>
-      <section class="secondary-panel hidden" id="members-panel"><div class="panel-heading"><div><span class="panel-icon">♙</span><h2>Members</h2></div><span id="members-result">Authorized members</span></div><p class="members-note">Member access is controlled by the authorized CSU-AC member ID registry.</p></section>
+      <section class="secondary-panel hidden" id="members-panel"><div class="panel-heading"><div><span class="panel-icon">♙</span><h2>Members</h2></div><span id="members-result">Authorized members</span></div><p class="members-note">Member access is controlled by the authorized CSU-AC member ID registry, which is stored securely in the database and is never sent to members' browsers.</p></section>
     </main>
   </div>
+  </div>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.3/dist/umd/supabase.js"></script>
+  <script src="config.js"></script>
   <script src="admin.js"></script>
 </body></html>

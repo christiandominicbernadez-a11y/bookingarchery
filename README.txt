@@ -1,8 +1,27 @@
-CSU ARCHERY CLUB WEBSITE
+CSU ARCHERY CLUB WEBSITE (connected version)
 
-Open this folder in Visual Studio Code. Use Live Server and open index.html.
-Authorized members sign in using their member ID. Officer access opens admin.html after password verification.
+All devices share one database (Supabase), so bookings made on any phone show up for everyone
+and on the officer dashboard immediately.
 
-Files: index.html (member login and website), style.css (member styles), app.js (member functions), admin.html/admin.css/admin.js (officer dashboard), assets/CSU_-_AC_Logo.png (club logo).
+Files in this folder (this is what goes on GitHub / Vercel):
+  index.html, style.css, app.js      member login, equipment, booking
+  admin.html, admin.css, admin.js    officer dashboard (live updates, new-booking alerts)
+  config.js                          your Supabase Project URL and anon key (edit this one)
+  assets/                            club emblem, logo and bow pictures
+  vercel.json                        Vercel settings
 
-Reservations are currently stored in this browser using localStorage. For production use, connect authentication and reservations to a secure backend such as Supabase. Do not publish credentials or member IDs in frontend code.
+SETUP (once)
+ 1. Create a free project at supabase.com.
+ 2. In Supabase > SQL Editor, run 1-setup.sql (from the separate supabase-sql folder).
+ 3. In Supabase > Authentication > Users, create one account per officer (tick "Auto Confirm User").
+    Then edit and run 2-add-officers.sql with those same emails.
+ 4. In Supabase > Authentication > Sign In / Providers (or Settings), turn OFF "Allow new users to sign up".
+ 5. In Supabase > Project Settings > API, copy the Project URL and the anon public key into config.js.
+ 6. Upload the files in this folder to GitHub (replace the old ones). Vercel redeploys by itself.
+
+SECURITY NOTES
+ - The anon key in config.js is meant to be public. Never use the service_role key.
+ - Do NOT upload the supabase-sql folder: 1-setup.sql contains the member ID list.
+ - Member IDs and the officer login are no longer stored in the website code.
+ - Students sign in with their member ID only, so anyone who knows an ID can use it.
+   If that becomes a problem, add a PIN per member.

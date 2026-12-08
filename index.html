@@ -26,7 +26,7 @@
         <label for="member-id">Student ID / Member ID</label>
         <div class="input-wrap">
           <span class="input-icon" aria-hidden="true">♙</span>
-          <input id="member-id" name="member-id" type="text" placeholder="e.g. 261-01097" autocomplete="username" required>
+          <input id="member-id" name="member-id" type="text" placeholder="e.g. 261-00000" autocomplete="username" required>
         </div>
         <button class="button button-gold full-width" type="submit">Continue <span>→</span></button>
         <p id="login-message" class="form-message" role="status"></p>
@@ -144,7 +144,7 @@
     </div>
   </div>
 
-  <!-- Simple demo officer panel -->
+  <!-- Officer sign-in -->
   <div id="officer-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="officer-title">
     <div class="modal-card">
       <button class="modal-close" id="close-officer-modal" aria-label="Close">×</button>
@@ -152,19 +152,18 @@
       <h2 id="officer-title">Officer access</h2>
       <p class="muted">Sign in with authorized officer credentials to manage club reservations.</p>
       <form id="officer-form">
-        <label for="officer-password">Officer password</label>
-        <input id="officer-password" type="password" placeholder="Enter officer password" required>
+        <label for="officer-email">Officer email</label>
+        <input id="officer-email" type="email" placeholder="officer@example.com" autocomplete="username" required>
+        <label for="officer-password">Password</label>
+        <input id="officer-password" type="password" placeholder="Enter your password" autocomplete="current-password" required>
         <p id="officer-message" class="form-message" role="status"></p>
-        <button class="button button-gold full-width" type="submit">Continue <span>→</span></button>
+        <button class="button button-gold full-width" type="submit">Sign in <span>→</span></button>
       </form>
-      <div id="officer-dashboard" class="officer-dashboard hidden">
-        <h3>Reservation overview</h3>
-        <div id="admin-reservations"></div>
-        <button id="clear-demo-button" class="button button-outline full-width" type="button">Clear demo reservations</button>
-      </div>
     </div>
   </div>
 
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.3/dist/umd/supabase.js"></script>
+  <script src="config.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

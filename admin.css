@@ -183,3 +183,11 @@ tbody tr:hover { background: rgba(61,220,106,.06); }
   nav { background: transparent; }
 }
 .date-filter input { background: transparent; }
+
+/* ---- Live status, new-booking alerts, setup notice ---- */
+.officer-pill.offline { color: #ffb86b; }
+.toast-stack { position: fixed; right: 18px; bottom: 18px; z-index: 50; display: flex; flex-direction: column; gap: 10px; max-width: min(380px, calc(100vw - 36px)); }
+.toast { background: rgba(9, 26, 17, .96); color: #eef6f0; border: 1px solid var(--neon); border-left-width: 4px; border-radius: 6px; padding: 13px 16px; font-size: 13px; line-height: 1.5; box-shadow: 0 10px 30px rgba(0,0,0,.45), 0 0 18px rgba(61,220,106,.25); animation: toast-in .25s ease-out; }
+@keyframes toast-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+.setup-banner { margin: 40px auto; max-width: 560px; padding: 22px 24px; border: 1px solid #ffb86b; border-radius: 6px; background: rgba(255,184,107,.08); color: #eef6f0; line-height: 1.6; }
+.setup-banner code { color: var(--neon-soft); }
