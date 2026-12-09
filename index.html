@@ -119,27 +119,39 @@
 
   <!-- Reservation modal -->
   <div id="reservation-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
-    <div class="modal-card">
+    <div class="modal-card booking-card">
       <button class="modal-close" id="close-modal" aria-label="Close">×</button>
-      <div class="modal-bow-art"><img id="modal-bow-image" src="assets/pvc-bow.jpg" alt="Selected bow"></div>
-      <p class="eyebrow">EQUIPMENT RESERVATION</p>
-      <h2 id="modal-title">Reserve your bow.</h2>
-      <p id="modal-bow-description" class="muted"></p>
+      <div class="booking-head">
+        <div class="modal-bow-art"><img id="modal-bow-image" src="assets/pvc-bow.jpg" alt="Selected bow"></div>
+        <div>
+          <p class="eyebrow">EQUIPMENT RESERVATION</p>
+          <h2 id="modal-title">Reserve your bow.</h2>
+          <p id="modal-bow-description" class="muted"></p>
+        </div>
+      </div>
       <form id="reservation-form">
         <input type="hidden" id="selected-bow-id">
-        <label for="reservation-date">Reservation date</label>
-        <input id="reservation-date" type="date" required>
-        <label for="time-slot">Time slot</label>
-        <select id="time-slot" required>
-          <option value="08:00–10:00">08:00–10:00</option>
-          <option value="10:00–12:00">10:00–12:00</option>
-          <option value="12:00–14:00">12:00–14:00</option>
-          <option value="14:00–16:00">14:00–16:00</option>
-          <option value="16:00–18:00">16:00–18:00</option>
-        </select>
-        <p id="availability-summary" class="availability-summary" aria-live="polite">Choose a date to see available bows.</p>
-        <p id="reservation-message" class="form-message" role="status"></p>
-        <button class="button button-gold full-width" type="submit">Confirm reservation <span>→</span></button>
+        <input type="hidden" id="reservation-date">
+        <input type="hidden" id="time-slot">
+        <div class="booking-layout">
+          <div class="cal-card">
+            <div class="cal-top"><small id="cal-year"></small><strong id="cal-picked">Pick a date</strong></div>
+            <div class="cal-nav">
+              <button type="button" id="cal-prev" aria-label="Previous month">‹</button>
+              <span id="cal-month"></span>
+              <button type="button" id="cal-next" aria-label="Next month">›</button>
+            </div>
+            <div class="cal-grid" id="cal-grid"></div>
+            <p class="cal-legend"><i></i>Open for booking <span>· Dates without a dot are closed</span></p>
+          </div>
+          <div class="slot-panel">
+            <h3 id="slot-heading">Available time slots</h3>
+            <p id="availability-summary" class="availability-summary" aria-live="polite">Choose a date marked with a dot to see the time slots.</p>
+            <div id="slot-list" class="slot-list"></div>
+            <p id="reservation-message" class="form-message" role="status"></p>
+            <button class="button button-gold full-width" type="submit">Confirm reservation <span>→</span></button>
+          </div>
+        </div>
       </form>
     </div>
   </div>

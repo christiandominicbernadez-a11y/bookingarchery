@@ -9,6 +9,15 @@ let ALL = [];     // every reservation
 let BOWS = [];    // every bow
 let MEMBER_TOTAL = 0;
 let currentView = 'dashboard';
+let OPEN = new Set();   // dates opened for booking
+let datesYear = new Date().getFullYear(), datesMonth = new Date().getMonth(), selectedDate = '';
+
+// Time slots are stored as 24-hour text in the database; officers see AM/PM like students do.
+const SLOT_LABELS = { '08:00–10:00': '8:00 AM – 10:00 AM', '10:00–12:00': '10:00 AM – 12:00 PM', '12:00–14:00': '12:00 PM – 2:00 PM', '14:00–16:00': '2:00 PM – 4:00 PM', '16:00–18:00': '4:00 PM – 6:00 PM' };
+const slotLabel = slot => SLOT_LABELS[slot] || slot;
+const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+const ymd = (y, m, d) => `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+function prettyDate(ds) { const [y, m, d] = ds.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString('en-PH', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }); }
 
 function fromRow(r) {
   return { id: r.id, reference: r.reference, memberId: r.member_id, bowId: r.bow_id, bowName: r.bow_name, bowType: r.bow_type, date: r.date, timeSlot: r.time_slot, status: r.status, createdAt: r.created_at };
@@ -32,19 +41,22 @@ function toast(text) {
 function failed(error, what) { console.error(error); alert(`${what} did not work. ${error && error.message ? error.message : 'Check your internet connection and try again.'}`); }
 
 async function loadAll() {
-  const [res, bows, members] = await Promise.all([
+  const [res, bows, members, od] = await Promise.all([
     sb.from('reservations').select('*').order('date', { ascending: true }),
     sb.from('bows').select('*').order('id'),
-    sb.from('members').select('member_id', { count: 'exact', head: true })
+    sb.from('members').select('member_id', { count: 'exact', head: true }),
+    sb.from('open_dates').select('date')
   ]);
   if (res.error) throw res.error;
   if (bows.error) throw bows.error;
+  if (od.error) throw od.error;
+  OPEN = new Set(od.data.map(r => r.date));
   ALL = res.data.map(fromRow);
   BOWS = bows.data;
   MEMBER_TOTAL = members.count || 0;
 }
 async function reloadAndRender() {
-  try { await loadAll(); renderEquipment(); render(); } catch (e) { console.error(e); setLive('offline'); }
+  try { await loadAll(); renderEquipment(); renderDates(); render(); } catch (e) { console.error(e); setLive('offline'); }
 }
 
 function render() {
@@ -68,7 +80,7 @@ function render() {
   $('empty-state').classList.toggle('hidden', filtered.length > 0);
   filtered.forEach(item => {
     const b = bowFor(item.bowId, item), tr = document.createElement('tr');
-    [ref(item), item.memberId, b.name, b.type, item.date, item.timeSlot, b.location].forEach(value => { const td = document.createElement('td'); td.textContent = value || '—'; tr.appendChild(td); });
+    [ref(item), item.memberId, b.name, b.type, item.date, slotLabel(item.timeSlot), b.location].forEach(value => { const td = document.createElement('td'); td.textContent = value || '—'; tr.appendChild(td); });
     const statusTd = document.createElement('td'), badge = document.createElement('span');
     badge.className = 'status' + (item.status === 'Cancelled' ? ' cancelled' : '');
     badge.textContent = item.status === 'Cancelled' ? 'Cancelled' : item.status === 'Completed' ? 'Completed' : 'Confirmed';
@@ -130,11 +142,69 @@ function renderEquipment() {
 function show(view) {
   currentView = view;
   document.querySelectorAll('.side-link').forEach(b => b.classList.toggle('active', b.dataset.view === view));
-  $('table-title').textContent = view === 'dashboard' ? 'Recent Reservations' : view === 'reservations' ? 'All Reservations' : view === 'equipment' ? 'Equipment Overview' : 'Member Access';
-  document.querySelector('.table-panel').classList.toggle('hidden', view === 'equipment' || view === 'members');
-  $('equipment-panel').classList.toggle('hidden', view !== 'equipment'); $('members-panel').classList.toggle('hidden', view !== 'members');
-  $('welcome-title').innerHTML = view === 'dashboard' ? 'All <em>reservations.</em>' : view === 'reservations' ? 'All <em>reservations.</em>' : view === 'equipment' ? 'Club <em>equipment.</em>' : 'Member <em>access.</em>';
-  if (view === 'equipment') renderEquipment(); render();
+  $('table-title').textContent = view === 'dashboard' ? 'Recent Reservations' : view === 'reservations' ? 'All Reservations' : view === 'equipment' ? 'Equipment Overview' : view === 'dates' ? 'Open Dates' : 'Member Access';
+  const tableView = view === 'dashboard' || view === 'reservations';
+  document.querySelector('.table-panel').classList.toggle('hidden', !tableView);
+  document.querySelector('.toolbar').classList.toggle('hidden', !tableView);
+  $('equipment-panel').classList.toggle('hidden', view !== 'equipment'); $('members-panel').classList.toggle('hidden', view !== 'members'); $('dates-panel').classList.toggle('hidden', view !== 'dates');
+  $('welcome-title').innerHTML = view === 'equipment' ? 'Club <em>equipment.</em>' : view === 'members' ? 'Member <em>access.</em>' : view === 'dates' ? 'Open <em>dates.</em>' : 'All <em>reservations.</em>';
+  if (view === 'equipment') renderEquipment();
+  if (view === 'dates') renderDates();
+  render();
+}
+
+// ---------- Open dates ----------
+
+function bookingsOn(ds) { return ALL.filter(x => x.date === ds && x.status === 'Reserved'); }
+
+function renderDates() {
+  const grid = $('dates-grid'); if (!grid) return;
+  grid.replaceChildren();
+  ['SUN','MON','TUE','WED','THU','FRI','SAT'].forEach(n => { const c = document.createElement('div'); c.className = 'dates-dow'; c.textContent = n; grid.appendChild(c); });
+  const first = new Date(datesYear, datesMonth, 1).getDay(), days = new Date(datesYear, datesMonth + 1, 0).getDate(), t = today();
+  for (let i = 0; i < first; i++) { const b = document.createElement('div'); b.className = 'dates-blank'; grid.appendChild(b); }
+  for (let d = 1; d <= days; d++) {
+    const ds = ymd(datesYear, datesMonth, d), past = ds < t, open = OPEN.has(ds), n = bookingsOn(ds).length;
+    const cell = document.createElement('button'); cell.type = 'button';
+    cell.className = 'dates-cell' + (open ? ' open' : '') + (ds === t ? ' today' : '') + (ds === selectedDate ? ' selected' : '') + (past ? ' past' : '');
+    cell.disabled = past;
+    const num = document.createElement('span'); num.className = 'dates-num'; num.textContent = d; cell.appendChild(num);
+    if (n) { const badge = document.createElement('span'); badge.className = 'dates-count'; badge.append(String(n)); const word = document.createElement('span'); word.className = 'dates-count-word'; word.textContent = ` booking${n === 1 ? '' : 's'}`; badge.appendChild(word); cell.appendChild(badge); }
+    cell.setAttribute('aria-label', `${prettyDate(ds)}, ${open ? 'open' : 'closed'}${n ? ', ' + n + ' bookings' : ''}`);
+    cell.addEventListener('click', () => toggleDate(ds));
+    grid.appendChild(cell);
+  }
+  $('dates-month').textContent = `${MONTHS[datesMonth]} ${datesYear}`;
+  const now = new Date(); $('dates-prev').disabled = datesYear === now.getFullYear() && datesMonth === now.getMonth();
+  const openCount = [...OPEN].filter(d => d >= t).length;
+  $('dates-result').textContent = `${openCount} open date${openCount === 1 ? '' : 's'}`;
+  renderDateDetail();
+}
+
+function renderDateDetail() {
+  const box = $('dates-detail'); box.replaceChildren();
+  const cap = document.createElement('span'); cap.className = 'dates-cap'; cap.textContent = selectedDate ? prettyDate(selectedDate).toUpperCase() : 'SELECTED DATE'; box.appendChild(cap);
+  if (!selectedDate) { const p = document.createElement('p'); p.className = 'dates-muted'; p.textContent = 'Click a date to open or close it and see its bookings.'; box.appendChild(p); return; }
+  const list = bookingsOn(selectedDate).sort((a, b) => String(a.timeSlot).localeCompare(String(b.timeSlot)));
+  const h = document.createElement('h3'); h.textContent = `${OPEN.has(selectedDate) ? 'Open' : 'Closed'} · ${list.length} booking${list.length === 1 ? '' : 's'}`; box.appendChild(h);
+  list.forEach(x => { const row = document.createElement('p'); row.className = 'dates-booking'; row.textContent = `${slotLabel(x.timeSlot)} · ${x.bowName} · ${x.memberId}`; box.appendChild(row); });
+  if (!list.length) { const p = document.createElement('p'); p.className = 'dates-muted'; p.textContent = 'No bookings on this date.'; box.appendChild(p); }
+}
+
+async function toggleDate(ds) {
+  selectedDate = ds;
+  const wasOpen = OPEN.has(ds), n = bookingsOn(ds).length;
+  if (wasOpen && n && !confirm(`${prettyDate(ds)} has ${n} booking${n === 1 ? '' : 's'}. Closing it keeps them, but students will not be able to make new bookings on this date. Close it?`)) { renderDates(); return; }
+  const { error } = wasOpen ? await sb.from('open_dates').delete().eq('date', ds) : await sb.from('open_dates').upsert({ date: ds }, { onConflict: 'date', ignoreDuplicates: true });
+  if (error) return failed(error, wasOpen ? 'Closing the date' : 'Opening the date');
+  await reloadAndRender();
+}
+
+async function openDates(list, what) {
+  if (!list.length) { alert('There are no upcoming dates to open in that range.'); return; }
+  const { error } = await sb.from('open_dates').upsert(list.map(date => ({ date })), { onConflict: 'date', ignoreDuplicates: true });
+  if (error) return failed(error, what);
+  await reloadAndRender();
 }
 
 // ---------- Live updates and alerts ----------
@@ -146,7 +216,7 @@ function setLive(state) {
 }
 
 function describeBooking(row) {
-  return `${row.member_id} booked ${row.bow_name} · ${row.date} · ${row.time_slot}`;
+  return `${row.member_id} booked ${row.bow_name} · ${row.date} · ${slotLabel(row.time_slot)}`;
 }
 
 function alertNewBooking(row) {
@@ -164,7 +234,7 @@ function subscribeLive() {
     .on('postgres_changes', { event: '*', schema: 'public', table: 'reservations' }, payload => {
       if (payload.eventType === 'INSERT' && payload.new) alertNewBooking(payload.new);
       if (payload.eventType === 'UPDATE' && payload.new && payload.new.status === 'Cancelled' && payload.old && payload.old.status === 'Reserved') {
-        toast(`Cancelled: ${payload.new.member_id} · ${payload.new.bow_name} · ${payload.new.date} · ${payload.new.time_slot}`);
+        toast(`Cancelled: ${payload.new.member_id} · ${payload.new.bow_name} · ${payload.new.date} · ${slotLabel(payload.new.time_slot)}`);
       }
       reloadAndRender();
     })
@@ -184,6 +254,25 @@ document.querySelectorAll('.side-link').forEach(b => b.addEventListener('click',
 $('search').addEventListener('input', render); $('date-filter').addEventListener('change', render);
 $('clear-filter').addEventListener('click', () => { $('search').value = ''; $('date-filter').value = ''; render(); });
 $('refresh').addEventListener('click', () => reloadAndRender());
+$('dates-prev').addEventListener('click', () => { datesMonth--; if (datesMonth < 0) { datesMonth = 11; datesYear--; } renderDates(); });
+$('dates-next').addEventListener('click', () => { datesMonth++; if (datesMonth > 11) { datesMonth = 0; datesYear++; } renderDates(); });
+$('dates-open-month').addEventListener('click', () => {
+  const t = today(), days = new Date(datesYear, datesMonth + 1, 0).getDate(), list = [];
+  for (let d = 1; d <= days; d++) { const ds = ymd(datesYear, datesMonth, d); if (ds >= t && new Date(datesYear, datesMonth, d).getDay() !== 0) list.push(ds); }
+  openDates(list, 'Opening the dates');
+});
+$('dates-open-14').addEventListener('click', () => {
+  const list = []; for (let i = 0; i < 14; i++) { const d = new Date(); d.setDate(d.getDate() + i); list.push(ymd(d.getFullYear(), d.getMonth(), d.getDate())); }
+  openDates(list, 'Opening the dates');
+});
+$('dates-close-month').addEventListener('click', async () => {
+  const from = ymd(datesYear, datesMonth, 1), to = ymd(datesYear, datesMonth, new Date(datesYear, datesMonth + 1, 0).getDate());
+  const withBookings = ALL.filter(x => x.status === 'Reserved' && x.date >= from && x.date <= to).length;
+  if (!confirm(`Close every open date in ${MONTHS[datesMonth]} ${datesYear}?${withBookings ? ` The ${withBookings} existing booking${withBookings === 1 ? '' : 's'} will be kept.` : ''} Students will not be able to book this month until you open dates again.`)) return;
+  const { error } = await sb.from('open_dates').delete().gte('date', from).lte('date', to);
+  if (error) return failed(error, 'Closing the dates');
+  await reloadAndRender();
+});
 $('enable-alerts').addEventListener('click', async () => {
   if (!('Notification' in window)) { alert('This browser does not support desktop alerts. New bookings still appear on this page instantly.'); return; }
   const result = await Notification.requestPermission();
@@ -228,7 +317,7 @@ async function start() {
       return;
     }
     $('page-content').classList.remove('hidden');
-    await loadAll(); renderEquipment(); render();
+    await loadAll(); renderEquipment(); renderDates(); render();
     subscribeLive();
   } catch (e) {
     console.error(e);

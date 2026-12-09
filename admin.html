@@ -15,6 +15,7 @@
       <button class="side-link active" data-view="dashboard"><span>⌂</span> Dashboard</button>
       <button class="side-link" data-view="reservations"><span>▦</span> Reservations</button>
       <button class="side-link" data-view="equipment"><span>⌁</span> Equipment</button>
+      <button class="side-link" data-view="dates"><span>◫</span> Open Dates</button>
       <button class="side-link" data-view="members"><span>♙</span> Members</button>
     </nav>
     <div class="sidebar-footer"><strong>CSU</strong><small>CARAGA STATE UNIVERSITY<br>ARCHERY CLUB</small></div>
@@ -46,6 +47,25 @@
           <button type="submit" class="add-bow-button">＋ Add bow</button>
         </form>
         <div id="equipment-list" class="equipment-list"></div>
+      </section>
+      <section class="secondary-panel hidden" id="dates-panel">
+        <div class="panel-heading"><div><span class="panel-icon">◫</span><h2>Open Dates</h2></div><span id="dates-result">0 open dates</span></div>
+        <p class="inventory-help">Students can only book on dates with a dot. Click a date to open or close it. Closing a date keeps bookings that were already made; students just cannot make new ones.</p>
+        <div class="dates-layout">
+          <div class="dates-cal">
+            <div class="dates-nav"><button type="button" id="dates-prev" aria-label="Previous month">‹</button><strong id="dates-month"></strong><button type="button" id="dates-next" aria-label="Next month">›</button></div>
+            <div class="dates-grid" id="dates-grid"></div>
+            <p class="dates-legend"><i></i>Open for booking <span>· click a date to open or close it</span></p>
+          </div>
+          <div class="dates-side">
+            <div class="dates-box"><span class="dates-cap">QUICK ACTIONS</span>
+              <button type="button" id="dates-open-month">Open Mon–Sat for this month</button>
+              <button type="button" id="dates-open-14">Open the next 14 days</button>
+              <button type="button" id="dates-close-month" class="danger">Close all dates this month</button>
+            </div>
+            <div class="dates-box" id="dates-detail"><span class="dates-cap">SELECTED DATE</span><p class="dates-muted">Click a date to see its bookings.</p></div>
+          </div>
+        </div>
       </section>
       <section class="secondary-panel hidden" id="members-panel"><div class="panel-heading"><div><span class="panel-icon">♙</span><h2>Members</h2></div><span id="members-result">Authorized members</span></div><p class="members-note">Member access is controlled by the authorized CSU-AC member ID registry, which is stored securely in the database and is never sent to members' browsers.</p></section>
     </main>

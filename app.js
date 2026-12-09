@@ -18,14 +18,26 @@ function bowImage(bow) {
 }
 
 const TIME_SLOTS = ["08:00–10:00", "10:00–12:00", "12:00–14:00", "14:00–16:00", "16:00–18:00"];
+// Time slots are stored in the database as 24-hour text; students always see AM/PM.
+const SLOT_LABELS = {
+  "08:00–10:00": "8:00 AM – 10:00 AM",
+  "10:00–12:00": "10:00 AM – 12:00 PM",
+  "12:00–14:00": "12:00 PM – 2:00 PM",
+  "14:00–16:00": "2:00 PM – 4:00 PM",
+  "16:00–18:00": "4:00 PM – 6:00 PM"
+};
+const slotLabel = slot => SLOT_LABELS[slot] || slot;
 const MEMBER_KEY = "csuArcheryMember";   // remembers who is signed in on THIS device only
 const REFRESH_MS = 30000;                // how often availability is refreshed while the page is open
 
 let BOWS = [];          // all bookable bows
 let BOOKED = [];        // taken slots from everyone: { bowId, date, timeSlot }
 let RESERVATIONS = [];  // the signed-in member's own reservations
+let OPEN_DATES = new Set();  // dates officers have opened for booking (YYYY-MM-DD)
 let activeFilter = "All";
 let selectedBowId = null;
+let viewYear = new Date().getFullYear();   // month shown in the booking calendar
+let viewMonth = new Date().getMonth();
 
 const byId = id => document.getElementById(id);
 
@@ -66,14 +78,20 @@ async function loadMine() {
   RESERVATIONS = (data || []).map(fromRow);
 }
 
+async function loadOpenDates() {
+  const { data, error } = await sb.from("open_dates").select("date");
+  if (error) throw error;
+  OPEN_DATES = new Set((data || []).map(row => row.date));
+}
+
 async function refreshData() {
-  await Promise.all([loadBows(), loadBooked(), loadMine()]);
+  await Promise.all([loadBows(), loadBooked(), loadMine(), loadOpenDates()]);
 }
 
 function renderAll() {
   renderDashboard();
   renderEquipment();
-  if (!byId("reservation-modal").classList.contains("hidden")) updateAvailabilityDisplay();
+  if (!byId("reservation-modal").classList.contains("hidden")) renderBookingUI();
 }
 
 function currentMember() {
@@ -114,47 +132,134 @@ function bowIsAvailable(bowId, date, timeSlot) {
   );
 }
 
-// Count the bows that are still free for the chosen date and time.
-function availableBowCount(date, timeSlot) {
-  if (!date || !timeSlot) return BOWS.length;
-  return BOWS.filter(bow => bowIsAvailable(bow.id, date, timeSlot)).length;
+const MONTH_NAMES = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+const SHORT_MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+
+function shortDate(dateString) {
+  const d = parseDate(dateString);
+  return `${SHORT_MONTHS[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`;
 }
 
-// Update each time option so members can see availability before booking.
-function updateAvailabilityDisplay() {
-  const date = byId("reservation-date").value;
-  const timeSelect = byId("time-slot");
-  const summary = byId("availability-summary");
-  const currentValue = timeSelect.value;
-  let selectedStillAvailable = false;
+function isOpenDate(dateString) {
+  return dateString >= localDateString() && OPEN_DATES.has(dateString);
+}
 
-  Array.from(timeSelect.options).forEach(option => {
-    const slot = option.value;
-    if (!TIME_SLOTS.includes(slot)) return;
-    const available = availableBowCount(date, slot);
-    option.textContent = `${slot} — ${available} of ${BOWS.length} bows available`;
-    option.disabled = Boolean(date) && available === 0;
-    if (slot === currentValue && available > 0) selectedStillAvailable = true;
+// A slot for TODAY is no longer bookable once its end time has passed.
+function slotHasPassed(dateString, slot) {
+  if (dateString !== localDateString()) return false;
+  const endHour = Number(slot.split("–")[1].split(":")[0]);
+  return new Date().getHours() >= endHour;
+}
+
+function renderCalendar() {
+  const grid = byId("cal-grid");
+  grid.replaceChildren();
+  ["S", "M", "T", "W", "T", "F", "S"].forEach(letter => {
+    const cell = document.createElement("div");
+    cell.className = "cal-dow";
+    cell.textContent = letter;
+    grid.appendChild(cell);
   });
 
-  if (date && !selectedStillAvailable) {
-    const firstAvailable = Array.from(timeSelect.options).find(option =>
-      TIME_SLOTS.includes(option.value) && !option.disabled
-    );
-    if (firstAvailable) timeSelect.value = firstAvailable.value;
+  const picked = byId("reservation-date").value;
+  const todayString = localDateString();
+  const firstWeekday = new Date(viewYear, viewMonth, 1).getDay();
+  const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
+  for (let i = 0; i < firstWeekday; i++) {
+    const blank = document.createElement("div");
+    blank.className = "cal-empty";
+    grid.appendChild(blank);
+  }
+  for (let day = 1; day <= daysInMonth; day++) {
+    const dateString = localDateString(new Date(viewYear, viewMonth, day));
+    const open = isOpenDate(dateString);
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = day;
+    button.className = "cal-day" + (open ? " open" : "") + (dateString === todayString ? " today" : "") + (dateString === picked ? " picked" : "");
+    button.disabled = !open;
+    button.setAttribute("aria-label", `${formatFriendlyDate(dateString)}${open ? ", open for booking" : ", closed"}`);
+    if (open) button.addEventListener("click", () => pickDate(dateString));
+    grid.appendChild(button);
   }
 
-  const available = availableBowCount(date, timeSelect.value);
+  byId("cal-month").textContent = `${MONTH_NAMES[viewMonth]} ${viewYear}`;
+  const now = new Date();
+  byId("cal-prev").disabled = viewYear === now.getFullYear() && viewMonth === now.getMonth();
+  byId("cal-next").disabled = (viewYear - now.getFullYear()) * 12 + (viewMonth - now.getMonth()) >= 12;
+}
+
+function renderSlots() {
+  const date = byId("reservation-date").value;
+  const picked = byId("time-slot").value;
+  const list = byId("slot-list");
+  const summary = byId("availability-summary");
+  list.replaceChildren();
+
+  const top = byId("cal-picked");
   if (!date) {
-    summary.textContent = "Choose a date to see how many bows are available for each time slot.";
-    summary.classList.remove("sold-out");
-  } else if (available === 0) {
-    summary.textContent = "No bows available for this time slot. Choose another time or date.";
-    summary.classList.add("sold-out");
-  } else {
-    summary.textContent = `${available} of ${BOWS.length} bows available for ${timeSelect.value} on ${formatFriendlyDate(date)}.`;
-    summary.classList.remove("sold-out");
+    byId("cal-year").textContent = "";
+    top.textContent = "Pick a date";
+    byId("slot-heading").textContent = "Available time slots";
+    summary.textContent = OPEN_DATES.size
+      ? "Choose a date marked with a dot to see the time slots."
+      : "No dates are open for booking yet. Please check again later or ask an officer.";
+    summary.classList.toggle("sold-out", !OPEN_DATES.size);
+    return;
   }
+
+  const d = parseDate(date);
+  byId("cal-year").textContent = String(d.getFullYear());
+  top.textContent = d.toLocaleDateString("en-PH", { weekday: "short", month: "short", day: "numeric" });
+  byId("slot-heading").textContent = `Available slots for ${shortDate(date)}`;
+
+  let freeCount = 0;
+  TIME_SLOTS.forEach(slot => {
+    const free = bowIsAvailable(selectedBowId, date, slot) && !slotHasPassed(date, slot);
+    if (free) freeCount++;
+    const chip = document.createElement("button");
+    chip.type = "button";
+    const isPicked = free && slot === picked;
+    chip.className = "slot-chip" + (isPicked ? " picked" : "");
+    chip.disabled = !free;
+    const label = document.createElement("span");
+    label.textContent = slotLabel(slot);
+    const state = document.createElement("small");
+    state.textContent = !free ? (slotHasPassed(date, slot) ? "Passed" : "Taken") : (isPicked ? "Selected ✓" : "Available");
+    chip.append(label, state);
+    chip.addEventListener("click", () => {
+      byId("time-slot").value = slot;
+      showMessage("reservation-message", "");
+      renderSlots();
+    });
+    list.appendChild(chip);
+  });
+
+  if (picked && !list.querySelector(".slot-chip.picked")) byId("time-slot").value = "";
+  summary.textContent = freeCount
+    ? "Pick a time to continue."
+    : "No time slots are left on this date for this bow. Choose another date or bow.";
+  summary.classList.toggle("sold-out", !freeCount);
+}
+
+function pickDate(dateString) {
+  byId("reservation-date").value = dateString;
+  byId("time-slot").value = "";
+  const d = parseDate(dateString);
+  viewYear = d.getFullYear();
+  viewMonth = d.getMonth();
+  showMessage("reservation-message", "");
+  renderBookingUI();
+}
+
+function renderBookingUI() {
+  const date = byId("reservation-date").value;
+  if (date && !isOpenDate(date)) {   // an officer closed this date while the window was open
+    byId("reservation-date").value = "";
+    byId("time-slot").value = "";
+  }
+  renderCalendar();
+  renderSlots();
 }
 
 // ---------- Screens ----------
@@ -234,13 +339,19 @@ function openReservation(bowId) {
   modalImage.parentElement.style.background = pic.bg;
   modalImage.alt = `${bow.name} (${bow.type} bow)`;
   byId("modal-bow-description").textContent = `${bow.type} • ${bow.weight} • ${bow.location}`;
-  byId("reservation-date").min = localDateString();
   byId("reservation-date").value = "";
+  byId("time-slot").value = "";
   showMessage("reservation-message", "");
+  // Start on the first open date, so most students only need to pick a time.
+  const firstOpen = Array.from(OPEN_DATES).filter(isOpenDate).sort()[0];
+  const startDate = firstOpen ? parseDate(firstOpen) : new Date();
+  viewYear = startDate.getFullYear();
+  viewMonth = startDate.getMonth();
   byId("reservation-modal").classList.remove("hidden");
-  updateAvailabilityDisplay();
-  // Make sure the numbers are fresh, in case someone booked a moment ago.
-  loadBooked().then(updateAvailabilityDisplay).catch(() => {});
+  if (firstOpen) byId("reservation-date").value = firstOpen;
+  renderBookingUI();
+  // Make sure the numbers are fresh, in case someone booked or an officer changed the dates a moment ago.
+  Promise.all([loadBooked(), loadOpenDates()]).then(renderBookingUI).catch(() => {});
 }
 
 function closeReservation() {
@@ -259,16 +370,16 @@ async function makeReservation(event) {
     showMessage("reservation-message", "Please sign in first.", "error");
     return;
   }
-  if (!date || date < localDateString()) {
-    showMessage("reservation-message", "Choose today or a future date.", "error");
+  if (!date) {
+    showMessage("reservation-message", "Choose a date marked with a dot.", "error");
     return;
   }
   if (!TIME_SLOTS.includes(timeSlot)) {
-    showMessage("reservation-message", "Choose a valid time slot.", "error");
+    showMessage("reservation-message", "Choose a time slot.", "error");
     return;
   }
   if (!bowIsAvailable(bowId, date, timeSlot)) {
-    updateAvailabilityDisplay();
+    renderBookingUI();
     showMessage("reservation-message", "This bow is already reserved for that date and time. Choose another slot or bow.", "error");
     return;
   }
@@ -288,12 +399,12 @@ async function makeReservation(event) {
         showMessage("reservation-message", "Someone just reserved this bow for that time. Choose another slot or bow.", "error");
       } else if (result.code === "not_member") {
         showMessage("reservation-message", "This ID is not on the member list anymore. Please sign in again.", "error");
-      } else if (result.code === "past_date") {
-        showMessage("reservation-message", "Choose today or a future date.", "error");
+      } else if (result.code === "past_date" || result.code === "closed_date") {
+        showMessage("reservation-message", "That date is not open for booking. Choose a date marked with a dot.", "error");
       } else {
         showMessage("reservation-message", "This reservation could not be made. Refresh the page and try again.", "error");
       }
-      await Promise.all([loadBooked(), loadMine()]).catch(() => {});
+      await Promise.all([loadBooked(), loadMine(), loadOpenDates()]).catch(() => {});
       renderAll();
       return;
     }
@@ -370,7 +481,7 @@ function renderDashboard() {
     const title = document.createElement("h3");
     title.textContent = bow ? bow.name : (upcoming.bowName || "Removed bow");
     const description = document.createElement("p");
-    description.textContent = `${upcoming.date} · ${upcoming.timeSlot}`;
+    description.textContent = `${shortDate(upcoming.date)} · ${slotLabel(upcoming.timeSlot)}`;
     info.append(title, description);
     next.append(icon, info);
   }
@@ -392,9 +503,9 @@ function renderDashboard() {
     const title = document.createElement("strong");
     title.textContent = bow ? bow.name : (item.bowName || "Removed bow");
     const date = document.createElement("p");
-    date.textContent = item.date;
+    date.textContent = shortDate(item.date);
     const slot = document.createElement("p");
-    slot.textContent = item.timeSlot;
+    slot.textContent = slotLabel(item.timeSlot);
     const status = document.createElement("p");
     status.textContent = item.status;
     card.append(title, date, slot, status);
@@ -505,7 +616,7 @@ async function startUp() {
       const { data: stillMember, error } = await sb.rpc("is_member", { p_member_id: savedMember });
       if (error) throw error;
       if (stillMember) {
-        await Promise.all([loadBooked(), loadMine()]);
+        await Promise.all([loadBooked(), loadMine(), loadOpenDates()]);
         byId("welcome-id").textContent = savedMember;
         showScreen("app-screen");
         showPage("dashboard");
@@ -529,8 +640,14 @@ document.addEventListener("DOMContentLoaded", () => {
 
   byId("sign-out").addEventListener("click", signOut);
   byId("reservation-form").addEventListener("submit", makeReservation);
-  byId("reservation-date").addEventListener("change", updateAvailabilityDisplay);
-  byId("time-slot").addEventListener("change", updateAvailabilityDisplay);
+  byId("cal-prev").addEventListener("click", () => {
+    viewMonth--; if (viewMonth < 0) { viewMonth = 11; viewYear--; }
+    renderCalendar();
+  });
+  byId("cal-next").addEventListener("click", () => {
+    viewMonth++; if (viewMonth > 11) { viewMonth = 0; viewYear++; }
+    renderCalendar();
+  });
   byId("close-modal").addEventListener("click", closeReservation);
   byId("reservation-modal").addEventListener("click", event => {
     if (event.target === byId("reservation-modal")) closeReservation();
