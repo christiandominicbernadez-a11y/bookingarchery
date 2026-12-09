@@ -12,7 +12,7 @@ Files in this folder (this is what goes on GitHub / Vercel):
 
 SETUP (once)
  1. Create a free project at supabase.com.
- 2. In Supabase > SQL Editor, run 1-setup.sql, then 4-open-dates.sql (from the separate supabase-sql folder).
+ 2. In Supabase > SQL Editor, run 1-setup.sql, then 4-open-dates.sql, then 5-weekly-limit.sql (from the separate supabase-sql folder).
  3. In Supabase > Authentication > Users, create one account per officer (tick "Auto Confirm User").
     Then edit and run 2-add-officers.sql with those same emails.
  4. In Supabase > Authentication > Sign In / Providers (or Settings), turn OFF "Allow new users to sign up".
@@ -24,6 +24,15 @@ OPEN DATES
  - Officers manage them in the dashboard under Open Dates. All dates start closed.
  - Closing a date keeps bookings already made on it; it only stops new bookings.
  - Time slots are shown as AM/PM (8:00 AM - 6:00 PM, five 2-hour slots).
+
+WEEKLY LIMIT
+ - Each student can book at most 2 times per week (Monday to Sunday, by the date being booked).
+   This replaces the old "2 days between bookings" rule.
+ - Cancelled bookings still count, so cancelling does not free up a slot.
+ - Officers see every student's total bookings, this week and next week under Members.
+ - If a student missed a booking for a valid reason, press "Reset weekly limit" (Members page or
+   Reservations table). Their earlier bookings stay in the records but stop counting.
+ - To change the limit, edit c_weekly_limit in 5-weekly-limit.sql (and WEEKLY_LIMIT in admin.js).
 
 SECURITY NOTES
  - The anon key in config.js is meant to be public. Never use the service_role key.

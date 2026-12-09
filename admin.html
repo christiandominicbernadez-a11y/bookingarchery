@@ -67,7 +67,10 @@
           </div>
         </div>
       </section>
-      <section class="secondary-panel hidden" id="members-panel"><div class="panel-heading"><div><span class="panel-icon">♙</span><h2>Members</h2></div><span id="members-result">Authorized members</span></div><p class="members-note">Member access is controlled by the authorized CSU-AC member ID registry, which is stored securely in the database and is never sent to members' browsers.</p></section>
+      <section class="secondary-panel hidden" id="members-panel"><div class="panel-heading"><div><span class="panel-icon">♙</span><h2>Members</h2></div><span id="members-result">Authorized members</span></div><p class="members-note">Each student can book <strong>2 times per week</strong> (Monday to Sunday). Below you can see how many times each student has booked. If a student missed a booking for a valid reason, press <strong>Reset weekly limit</strong> so their earlier bookings stop counting.</p>
+        <div class="members-tools"><input id="member-search" type="search" placeholder="Search a student ID, e.g. 261-01097" autocomplete="off"><span id="members-shown" class="members-shown"></span></div>
+        <div class="table-scroll"><table class="members-table"><thead><tr><th>MEMBER ID</th><th>TOTAL BOOKINGS</th><th>THIS WEEK</th><th>NEXT WEEK</th><th>LAST BOOKING</th><th>ACTION</th></tr></thead><tbody id="member-rows"></tbody></table></div>
+        <p id="members-empty" class="members-note hidden">No students match. Student IDs look like 261-01097.</p></section>
     </main>
   </div>
   </div>

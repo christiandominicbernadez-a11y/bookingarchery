@@ -393,8 +393,8 @@ async function makeReservation(event) {
     if (error) throw error;
 
     if (!result.ok) {
-      if (result.code === "cooldown") {
-        showMessage("reservation-message", `You can book again on ${formatFriendlyDate(result.allowed_date)}. The next booking must be at least two calendar days after your previous booking.`, "error");
+      if (result.code === "weekly_limit") {
+        showMessage("reservation-message", `You already have ${result.limit} bookings for the week of ${formatFriendlyDate(result.week_start)} to ${formatFriendlyDate(result.week_end)}. That is the limit. You can book again from ${formatFriendlyDate(result.next_week_start)}. If you missed a booking for a valid reason, ask an officer to reset your limit.`, "error");
       } else if (result.code === "taken") {
         showMessage("reservation-message", "Someone just reserved this bow for that time. Choose another slot or bow.", "error");
       } else if (result.code === "not_member") {
@@ -409,7 +409,7 @@ async function makeReservation(event) {
       return;
     }
 
-    showMessage("reservation-message", `Reservation confirmed! You can book again on ${formatFriendlyDate(result.next_allowed_date)}.`, "success");
+    showMessage("reservation-message", `Reservation confirmed! That is booking ${result.week_count} of ${result.week_limit} for that week.`, "success");
     await Promise.all([loadBooked(), loadMine()]);
     renderAll();
     setTimeout(closeReservation, 700);

@@ -8,6 +8,8 @@ const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(
 let ALL = [];     // every reservation
 let BOWS = [];    // every bow
 let MEMBER_TOTAL = 0;
+let MEMBERS = [];       // every authorized student: { member_id, cooldown_reset_at }
+const WEEKLY_LIMIT = 2; // keep in sync with 5-weekly-limit.sql
 let currentView = 'dashboard';
 let OPEN = new Set();   // dates opened for booking
 let datesYear = new Date().getFullYear(), datesMonth = new Date().getMonth(), selectedDate = '';
@@ -44,7 +46,7 @@ async function loadAll() {
   const [res, bows, members, od] = await Promise.all([
     sb.from('reservations').select('*').order('date', { ascending: true }),
     sb.from('bows').select('*').order('id'),
-    sb.from('members').select('member_id', { count: 'exact', head: true }),
+    sb.from('members').select('member_id, cooldown_reset_at').order('member_id'),
     sb.from('open_dates').select('date')
   ]);
   if (res.error) throw res.error;
@@ -53,10 +55,12 @@ async function loadAll() {
   OPEN = new Set(od.data.map(r => r.date));
   ALL = res.data.map(fromRow);
   BOWS = bows.data;
-  MEMBER_TOTAL = members.count || 0;
+  if (members.error) throw members.error;
+  MEMBERS = members.data || [];
+  MEMBER_TOTAL = MEMBERS.length;
 }
 async function reloadAndRender() {
-  try { await loadAll(); renderEquipment(); renderDates(); render(); } catch (e) { console.error(e); setLive('offline'); }
+  try { await loadAll(); renderEquipment(); renderDates(); renderMembers(); render(); } catch (e) { console.error(e); setLive('offline'); }
 }
 
 function render() {
@@ -89,21 +93,16 @@ function render() {
     if (item.status !== 'Cancelled') {
       const button = document.createElement('button'); button.className = 'row-action'; button.textContent = 'Cancel';
       button.addEventListener('click', async () => {
-        if (!confirm(`Cancel reservation for ${item.memberId}? The booking history will still count toward the cooldown unless an officer resets it.`)) return;
+        if (!confirm(`Cancel reservation for ${item.memberId}? A cancelled booking still counts toward their weekly limit unless an officer resets it.`)) return;
         const { error } = await sb.from('reservations').update({ status: 'Cancelled' }).eq('id', item.id);
         if (error) return failed(error, 'Cancelling');
         await reloadAndRender();
       });
       actionTd.appendChild(button);
     }
-    const resetButton = document.createElement('button'); resetButton.className = 'row-action'; resetButton.textContent = 'Reset cooldown';
-    resetButton.title = 'Allow this member to book again by resetting their borrowing cooldown';
-    resetButton.addEventListener('click', async () => {
-      if (!confirm(`Reset the borrowing cooldown for member ${item.memberId}? This will let them make a new booking immediately. Their reservation records will be kept.`)) return;
-      const { error } = await sb.from('members').update({ cooldown_reset_at: new Date().toISOString() }).eq('member_id', item.memberId);
-      if (error) return failed(error, 'Resetting the cooldown');
-      alert(`Cooldown reset for ${item.memberId}. They can book again now.`);
-    });
+    const resetButton = document.createElement('button'); resetButton.className = 'row-action'; resetButton.textContent = 'Reset weekly limit';
+    resetButton.title = 'Use when the student had a valid reason for missing a booking';
+    resetButton.addEventListener('click', () => resetWeeklyLimit(item.memberId));
     actionTd.appendChild(resetButton);
     const deleteButton = document.createElement('button'); deleteButton.className = 'row-action'; deleteButton.textContent = 'Delete booking';
     deleteButton.title = 'Permanently remove this reservation record';
@@ -139,6 +138,57 @@ function renderEquipment() {
   });
 }
 
+// ---------- Members: how many times each student booked + weekly limit reset ----------
+
+const addDays = (ds, n) => { const [y, m, d] = ds.split('-').map(Number); const dt = new Date(y, m - 1, d + n); return ymd(dt.getFullYear(), dt.getMonth(), dt.getDate()); };
+// Monday of the week that contains the date (weeks run Monday to Sunday, same as the database).
+function weekStartOf(ds) { const [y, m, d] = ds.split('-').map(Number); return addDays(ds, -((new Date(y, m - 1, d).getDay() + 6) % 7)); }
+function shortDay(ds) { const [y, m, d] = ds.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString('en-PH', { month: 'short', day: 'numeric' }); }
+
+// Bookings that count toward the limit for one student in one week (cancelled ones count; bookings before an officer reset do not).
+function weekCount(memberId, weekStart, resetAt) {
+  const end = addDays(weekStart, 7);
+  return ALL.filter(x => x.memberId === memberId && x.date >= weekStart && x.date < end && (!resetAt || new Date(x.createdAt) > new Date(resetAt))).length;
+}
+
+async function resetWeeklyLimit(memberId) {
+  if (!confirm(`Reset the weekly limit for ${memberId}?\n\nUse this when the student had a valid reason for missing a booking. Their earlier bookings stay in the records, but stop counting, so they can book up to ${WEEKLY_LIMIT} times again.`)) return;
+  const { error } = await sb.from('members').update({ cooldown_reset_at: new Date().toISOString() }).eq('member_id', memberId);
+  if (error) return failed(error, 'Resetting the weekly limit');
+  await reloadAndRender();
+  toast(`Weekly limit reset for ${memberId}. They can book again.`);
+}
+
+function renderMembers() {
+  const body = $('member-rows'); if (!body) return;
+  const q = $('member-search').value.trim().toLowerCase();
+  const thisWeek = weekStartOf(today()), nextWeek = addDays(thisWeek, 7);
+  const bookedBy = new Map();
+  ALL.forEach(x => { (bookedBy.get(x.memberId) || bookedBy.set(x.memberId, []).get(x.memberId)).push(x); });
+  const rows = MEMBERS.filter(m => q ? m.member_id.toLowerCase().includes(q) : bookedBy.has(m.member_id)).map(m => {
+    const list = bookedBy.get(m.member_id) || [];
+    return { id: m.member_id, resetAt: m.cooldown_reset_at, total: list.length,
+      now: weekCount(m.member_id, thisWeek, m.cooldown_reset_at), next: weekCount(m.member_id, nextWeek, m.cooldown_reset_at),
+      last: list.reduce((a, x) => (x.date > a ? x.date : a), '') };
+  }).sort((a, b) => b.now - a.now || b.total - a.total || a.id.localeCompare(b.id));
+  const shown = rows.slice(0, 100);
+  body.replaceChildren();
+  $('members-empty').classList.toggle('hidden', shown.length > 0);
+  $('members-shown').textContent = q ? `${rows.length} match${rows.length === 1 ? '' : 'es'}${rows.length > 100 ? ' (showing the first 100)' : ''}` : `${rows.length} student${rows.length === 1 ? '' : 's'} with bookings · search to find anyone else`;
+  shown.forEach(r => {
+    const tr = document.createElement('tr');
+    const idTd = document.createElement('td'); idTd.textContent = r.id;
+    if (r.resetAt) { const s = document.createElement('small'); s.className = 'reset-note'; s.textContent = ` · limit reset ${new Date(r.resetAt).toLocaleDateString('en-PH', { month: 'short', day: 'numeric' })}`; idTd.appendChild(s); }
+    const totalTd = document.createElement('td'); totalTd.textContent = r.total;
+    const weekTd = (n) => { const td = document.createElement('td'); const b = document.createElement('span'); b.className = 'limit-pill' + (n >= WEEKLY_LIMIT ? ' full' : n ? ' some' : ''); b.textContent = `${n} / ${WEEKLY_LIMIT}`; td.appendChild(b); if (n >= WEEKLY_LIMIT) { const f = document.createElement('small'); f.className = 'reset-note'; f.textContent = ' limit reached'; td.appendChild(f); } return td; };
+    const lastTd = document.createElement('td'); lastTd.textContent = r.last ? shortDay(r.last) : '—';
+    const actTd = document.createElement('td'); const btn = document.createElement('button'); btn.className = 'row-action'; btn.textContent = 'Reset weekly limit';
+    btn.title = 'Use when the student had a valid reason for missing a booking';
+    btn.addEventListener('click', () => resetWeeklyLimit(r.id)); actTd.appendChild(btn);
+    tr.append(idTd, totalTd, weekTd(r.now), weekTd(r.next), lastTd, actTd); body.appendChild(tr);
+  });
+}
+
 function show(view) {
   currentView = view;
   document.querySelectorAll('.side-link').forEach(b => b.classList.toggle('active', b.dataset.view === view));
@@ -150,6 +200,7 @@ function show(view) {
   $('welcome-title').innerHTML = view === 'equipment' ? 'Club <em>equipment.</em>' : view === 'members' ? 'Member <em>access.</em>' : view === 'dates' ? 'Open <em>dates.</em>' : 'All <em>reservations.</em>';
   if (view === 'equipment') renderEquipment();
   if (view === 'dates') renderDates();
+  if (view === 'members') renderMembers();
   render();
 }
 
@@ -254,6 +305,7 @@ document.querySelectorAll('.side-link').forEach(b => b.addEventListener('click',
 $('search').addEventListener('input', render); $('date-filter').addEventListener('change', render);
 $('clear-filter').addEventListener('click', () => { $('search').value = ''; $('date-filter').value = ''; render(); });
 $('refresh').addEventListener('click', () => reloadAndRender());
+$('member-search').addEventListener('input', renderMembers);
 $('dates-prev').addEventListener('click', () => { datesMonth--; if (datesMonth < 0) { datesMonth = 11; datesYear--; } renderDates(); });
 $('dates-next').addEventListener('click', () => { datesMonth++; if (datesMonth > 11) { datesMonth = 0; datesYear++; } renderDates(); });
 $('dates-open-month').addEventListener('click', () => {
@@ -289,15 +341,15 @@ $('add-bow-form').addEventListener('submit', async event => {
   alert(`${name} has been added to the bookable equipment list.`);
 });
 $('reset-data').addEventListener('click', async () => {
-  if (!confirm('Reset all booking data? This permanently removes every reservation and all cooldown history. Member IDs, login settings, and bow inventory will remain unchanged.')) return;
+  if (!confirm('Reset all booking data? This permanently removes every reservation and all weekly-limit history. Member IDs, login settings, and bow inventory will remain unchanged.')) return;
   const confirmation = prompt('To confirm, type RESET in capital letters.');
   if (confirmation !== 'RESET') { if (confirmation !== null) alert('Reset cancelled. Please type RESET exactly to continue.'); return; }
   const a = await sb.from('reservations').delete().not('id', 'is', null);
   if (a.error) return failed(a.error, 'Resetting');
   const b = await sb.from('members').update({ cooldown_reset_at: null }).not('member_id', 'is', null);
-  if (b.error) return failed(b.error, 'Resetting the cooldowns');
+  if (b.error) return failed(b.error, 'Resetting the weekly limits');
   $('search').value = ''; $('date-filter').value = ''; await reloadAndRender();
-  alert('All booking data, cooldown history, and cooldown reset overrides have been reset. Member accounts, login settings, and bow inventory were preserved.');
+  alert('All booking data and weekly-limit resets have been cleared. Member accounts, login settings, and bow inventory were preserved.');
 });
 $('exit').addEventListener('click', async () => { try { await sb.auth.signOut(); } catch {} window.location.href = 'index.html'; });
 
@@ -317,7 +369,7 @@ async function start() {
       return;
     }
     $('page-content').classList.remove('hidden');
-    await loadAll(); renderEquipment(); renderDates(); render();
+    await loadAll(); renderEquipment(); renderDates(); renderMembers(); render();
     subscribeLive();
   } catch (e) {
     console.error(e);
