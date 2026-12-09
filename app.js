@@ -126,6 +126,11 @@ function formatFriendlyDate(dateString) {
 
 // ---------- Availability ----------
 
+// True when the signed-in student already holds a bow at this date and time (one bow per slot).
+function iHaveBookingAt(date, timeSlot) {
+  return RESERVATIONS.some(r => r.status === "Reserved" && r.date === date && r.timeSlot === timeSlot);
+}
+
 function bowIsAvailable(bowId, date, timeSlot) {
   return !BOOKED.some(item =>
     item.bowId === Number(bowId) && item.date === date && item.timeSlot === timeSlot
@@ -215,7 +220,8 @@ function renderSlots() {
 
   let freeCount = 0;
   TIME_SLOTS.forEach(slot => {
-    const free = bowIsAvailable(selectedBowId, date, slot) && !slotHasPassed(date, slot);
+    const mine = iHaveBookingAt(date, slot);
+    const free = bowIsAvailable(selectedBowId, date, slot) && !slotHasPassed(date, slot) && !mine;
     if (free) freeCount++;
     const chip = document.createElement("button");
     chip.type = "button";
@@ -225,7 +231,7 @@ function renderSlots() {
     const label = document.createElement("span");
     label.textContent = slotLabel(slot);
     const state = document.createElement("small");
-    state.textContent = !free ? (slotHasPassed(date, slot) ? "Passed" : "Taken") : (isPicked ? "Selected ✓" : "Available");
+    state.textContent = !free ? (slotHasPassed(date, slot) ? "Passed" : mine ? "You have a bow" : "Taken") : (isPicked ? "Selected ✓" : "Available");
     chip.append(label, state);
     chip.addEventListener("click", () => {
       byId("time-slot").value = slot;
@@ -395,6 +401,8 @@ async function makeReservation(event) {
     if (!result.ok) {
       if (result.code === "weekly_limit") {
         showMessage("reservation-message", `You already have ${result.limit} bookings for the week of ${formatFriendlyDate(result.week_start)} to ${formatFriendlyDate(result.week_end)}. That is the limit. You can book again from ${formatFriendlyDate(result.next_week_start)}. If you missed a booking for a valid reason, ask an officer to reset your limit.`, "error");
+      } else if (result.code === "same_slot") {
+        showMessage("reservation-message", "You already have a bow booked for that date and time. You can only book one bow per time slot. Pick a different time.", "error");
       } else if (result.code === "taken") {
         showMessage("reservation-message", "Someone just reserved this bow for that time. Choose another slot or bow.", "error");
       } else if (result.code === "not_member") {

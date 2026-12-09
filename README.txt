@@ -29,6 +29,7 @@ WEEKLY LIMIT
  - Each student can book at most 2 times per week (Monday to Sunday, by the date being booked).
    This replaces the old "2 days between bookings" rule.
  - Cancelled bookings still count, so cancelling does not free up a slot.
+ - One student can book only ONE bow per time slot. Other students can still book the other bows at the same time.
  - Officers see every student's total bookings, this week and next week under Members.
  - If a student missed a booking for a valid reason, press "Reset weekly limit" (Members page or
    Reservations table). Their earlier bookings stay in the records but stop counting.
