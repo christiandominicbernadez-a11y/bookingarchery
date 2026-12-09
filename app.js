@@ -54,7 +54,10 @@ function fromRow(row) {
     date: row.date,
     timeSlot: row.time_slot,
     status: row.status,
-    createdAt: row.created_at
+    createdAt: row.created_at,
+    passToken: row.pass_token,
+    pickedUpAt: row.picked_up_at,
+    returnedAt: row.returned_at
   };
 }
 
@@ -127,8 +130,37 @@ function formatFriendlyDate(dateString) {
 // ---------- Availability ----------
 
 // True when the signed-in student already holds a bow at this date and time (one bow per slot).
+// Where a reservation is in its life: Reserved, Picked up, Returned, Overdue, Missed or Cancelled.
+const GRACE_MINUTES = 30;
+function slotEndTime(date, slot) { return new Date(`${date}T${String(slot).split("–")[1]}:00+08:00`); }
+function reservationState(item) {
+  if (item.status === "Cancelled") return "Cancelled";
+  if (item.returnedAt) return "Returned";
+  const late = Date.now() > slotEndTime(item.date, item.timeSlot).getTime() + GRACE_MINUTES * 60000;
+  if (item.pickedUpAt) return late ? "Overdue" : "Picked up";
+  return late ? "Missed" : "Reserved";
+}
+
+function showPass(item) {
+  const bow = BOWS.find(entry => entry.id === Number(item.bowId));
+  byId("pass-title").textContent = bow ? bow.name : (item.bowName || "Bow");
+  const qr = qrcode(0, "M");
+  qr.addData(`CSUAC:${item.passToken}`);
+  qr.make();
+  byId("pass-qr").src = qr.createDataURL(8, 4);
+  byId("pass-when").textContent = `${formatFriendlyDate(item.date)} · ${slotLabel(item.timeSlot)}`;
+  byId("pass-who").textContent = MY_NAME ? `${MY_NAME} · ${item.memberId}` : item.memberId;
+  byId("pass-ref").textContent = item.reference ? `Reference ${item.reference}` : "";
+  byId("pass-modal").classList.remove("hidden");
+}
+
 function iHaveBookingAt(date, timeSlot) {
   return RESERVATIONS.some(r => r.status === "Reserved" && r.date === date && r.timeSlot === timeSlot);
+}
+
+// Is at least one time slot still free on this date for the chosen bow (and for this student)?
+function dateHasFreeSlot(bowId, date) {
+  return TIME_SLOTS.some(slot => bowIsAvailable(bowId, date, slot) && !slotHasPassed(date, slot) && !iHaveBookingAt(date, slot));
 }
 
 function bowIsAvailable(bowId, date, timeSlot) {
@@ -177,13 +209,16 @@ function renderCalendar() {
   }
   for (let day = 1; day <= daysInMonth; day++) {
     const dateString = localDateString(new Date(viewYear, viewMonth, day));
-    const open = isOpenDate(dateString);
+    const isOpen = isOpenDate(dateString);
+    const hasRoom = isOpen && dateHasFreeSlot(selectedBowId, dateString);   // availability is worked out for the selected bow
+    const full = isOpen && !hasRoom;
+    const open = hasRoom;
     const button = document.createElement("button");
     button.type = "button";
     button.textContent = day;
-    button.className = "cal-day" + (open ? " open" : "") + (dateString === todayString ? " today" : "") + (dateString === picked ? " picked" : "");
+    button.className = "cal-day" + (open ? " open" : "") + (full ? " full" : "") + (dateString === todayString ? " today" : "") + (dateString === picked ? " picked" : "");
     button.disabled = !open;
-    button.setAttribute("aria-label", `${formatFriendlyDate(dateString)}${open ? ", open for booking" : ", closed"}`);
+    button.setAttribute("aria-label", `${formatFriendlyDate(dateString)}${open ? ", open for booking" : full ? ", fully booked for this bow" : ", closed"}`);
     if (open) button.addEventListener("click", () => pickDate(dateString));
     grid.appendChild(button);
   }
@@ -206,10 +241,12 @@ function renderSlots() {
     byId("cal-year").textContent = "";
     top.textContent = "Pick a date";
     byId("slot-heading").textContent = "Available time slots";
-    summary.textContent = OPEN_DATES.size
-      ? "Choose a date marked with a dot to see the time slots."
-      : "No dates are open for booking yet. Please check again later or ask an officer.";
-    summary.classList.toggle("sold-out", !OPEN_DATES.size);
+    const anyFree = Array.from(OPEN_DATES).some(isOpenDate) && Array.from(OPEN_DATES).some(d => isOpenDate(d) && dateHasFreeSlot(selectedBowId, d));
+    summary.textContent = !OPEN_DATES.size
+      ? "No dates are open for booking yet. Please check again later or ask an officer."
+      : anyFree ? "Choose a date marked with a dot to see the time slots."
+      : "This bow is fully booked on every open date. Try another bow, or check again later.";
+    summary.classList.toggle("sold-out", !OPEN_DATES.size || !anyFree);
     return;
   }
 
@@ -296,6 +333,35 @@ function showPage(pageName) {
 const OFFLINE_TEXT = "Could not reach the server. Check your internet connection and try again.";
 const NOT_SET_UP_TEXT = "The site is not connected to its database yet. An officer needs to finish the setup in config.js.";
 
+let MY_NAME = "";
+
+function showNameStep(memberId) {
+  byId("login-form").classList.add("hidden");
+  byId("name-form").classList.remove("hidden");
+  byId("name-for").textContent = memberId;
+  byId("full-name").value = "";
+  showMessage("name-message", "");
+  byId("full-name").focus();
+}
+
+function backToLogin() {
+  byId("name-form").classList.add("hidden");
+  byId("login-form").classList.remove("hidden");
+  showMessage("name-message", "");
+}
+
+async function finishSignIn(memberId, fullName) {
+  rememberMember(memberId);
+  MY_NAME = fullName || "";
+  showMessage("login-message", "", "");
+  await refreshData();
+  byId("welcome-id").textContent = MY_NAME || memberId;
+  backToLogin();
+  showScreen("app-screen");
+  showPage("dashboard");
+  renderAll();
+}
+
 async function signIn(memberId) {
   const cleaned = memberId.trim().toUpperCase();
   const button = byId("login-form").querySelector("button[type=submit]");
@@ -305,19 +371,18 @@ async function signIn(memberId) {
   }
   if (button) button.disabled = true;
   try {
-    const { data: isMember, error } = await sb.rpc("is_member", { p_member_id: cleaned });
+    const { data: profile, error } = await sb.rpc("member_profile", { p_member_id: cleaned });
     if (error) throw error;
-    if (!isMember) {
+    if (!profile || !profile.ok) {
       showMessage("login-message", "This ID is not on the CSU-AC member access list. Check the ID and try again.", "error");
       return;
     }
-    rememberMember(cleaned);
-    showMessage("login-message", "", "");
-    await refreshData();
-    byId("welcome-id").textContent = cleaned;
-    showScreen("app-screen");
-    showPage("dashboard");
-    renderAll();
+    if (!profile.full_name) {   // very first login: ask for the full name once
+      showMessage("login-message", "", "");
+      showNameStep(cleaned);
+      return;
+    }
+    await finishSignIn(cleaned, profile.full_name);
   } catch (err) {
     console.error(err);
     showMessage("login-message", OFFLINE_TEXT, "error");
@@ -326,10 +391,34 @@ async function signIn(memberId) {
   }
 }
 
+async function saveName(event) {
+  event.preventDefault();
+  const memberId = byId("name-for").textContent;
+  const button = byId("name-form").querySelector("button[type=submit]");
+  button.disabled = true;
+  try {
+    const { data: result, error } = await sb.rpc("set_my_name", { p_member_id: memberId, p_name: byId("full-name").value });
+    if (error) throw error;
+    if (result.ok || result.code === "already_set") {
+      await finishSignIn(memberId, result.full_name);
+    } else if (result.code === "invalid_name") {
+      showMessage("name-message", "Please type your full name: first and last name, letters only (no numbers or symbols).", "error");
+    } else {
+      showMessage("name-message", "This ID is not on the CSU-AC member access list.", "error");
+    }
+  } catch (err) {
+    console.error(err);
+    showMessage("name-message", OFFLINE_TEXT, "error");
+  } finally {
+    button.disabled = false;
+  }
+}
+
 function signOut() {
   forgetMember();
   RESERVATIONS = [];
   byId("member-id").value = "";
+  MY_NAME = "";
   showScreen("login-screen");
 }
 
@@ -349,8 +438,9 @@ function openReservation(bowId) {
   byId("time-slot").value = "";
   showMessage("reservation-message", "");
   // Start on the first open date, so most students only need to pick a time.
-  const firstOpen = Array.from(OPEN_DATES).filter(isOpenDate).sort()[0];
-  const startDate = firstOpen ? parseDate(firstOpen) : new Date();
+  const firstOpen = Array.from(OPEN_DATES).filter(d => isOpenDate(d) && dateHasFreeSlot(bow.id, d)).sort()[0];
+  const anyOpen = Array.from(OPEN_DATES).filter(isOpenDate).sort()[0];
+  const startDate = firstOpen ? parseDate(firstOpen) : anyOpen ? parseDate(anyOpen) : new Date();
   viewYear = startDate.getFullYear();
   viewMonth = startDate.getMonth();
   byId("reservation-modal").classList.remove("hidden");
@@ -440,6 +530,9 @@ async function cancelReservation(id) {
     const { data: result, error } = await sb.rpc("cancel_reservation", { p_member_id: currentMember(), p_id: id });
     if (error) throw error;
     if (!result.ok) alert("This reservation can no longer be cancelled.");
+    else alert(result.credit_restored
+      ? "Reservation cancelled. Your booking credit for that week was given back."
+      : `Reservation cancelled. Because it was less than ${result.restore_hours} hours before the time slot, it still counts toward your weekly limit. If you had a valid reason, ask an officer.`);
     await Promise.all([loadBooked(), loadMine()]);
     renderAll();
   } catch (err) {
@@ -452,7 +545,7 @@ async function cancelReservation(id) {
 
 function renderDashboard() {
   const memberId = currentMember();
-  byId("welcome-id").textContent = memberId || "Archer";
+  byId("welcome-id").textContent = MY_NAME || memberId || "Archer";
   const all = RESERVATIONS.slice();
   const active = all.filter(item => item.status === "Reserved");
   byId("rule-count").textContent = active.length ? "1" : "0";
@@ -515,9 +608,19 @@ function renderDashboard() {
     const slot = document.createElement("p");
     slot.textContent = slotLabel(item.timeSlot);
     const status = document.createElement("p");
-    status.textContent = item.status;
+    const state = reservationState(item);
+    status.textContent = state;
+    status.className = "res-state res-" + state.toLowerCase().replace(" ", "-");
     card.append(title, date, slot, status);
-    if (item.status === "Reserved" && item.date >= localDateString()) {
+    if ((state === "Reserved" || state === "Picked up") && item.passToken) {
+      const pass = document.createElement("button");
+      pass.textContent = "Show QR pass";
+      pass.type = "button";
+      pass.className = "pass-button";
+      pass.addEventListener("click", () => showPass(item));
+      card.appendChild(pass);
+    }
+    if (state === "Reserved" && item.date >= localDateString()) {
       const cancel = document.createElement("button");
       cancel.textContent = "Cancel";
       cancel.type = "button";
@@ -621,11 +724,18 @@ async function startUp() {
   try {
     await loadBows();
     if (savedMember) {
-      const { data: stillMember, error } = await sb.rpc("is_member", { p_member_id: savedMember });
+      const { data: profile, error } = await sb.rpc("member_profile", { p_member_id: savedMember });
       if (error) throw error;
-      if (stillMember) {
+      if (profile && profile.ok && !profile.full_name) {   // an officer cleared the name: ask again
+        forgetMember();
+        showScreen("login-screen");
+        showNameStep(savedMember);
+        return;
+      }
+      if (profile && profile.ok) {
+        MY_NAME = profile.full_name;
         await Promise.all([loadBooked(), loadMine(), loadOpenDates()]);
-        byId("welcome-id").textContent = savedMember;
+        byId("welcome-id").textContent = MY_NAME || savedMember;
         showScreen("app-screen");
         showPage("dashboard");
         renderAll();
@@ -646,6 +756,10 @@ document.addEventListener("DOMContentLoaded", () => {
     signIn(byId("member-id").value);
   });
 
+  byId("close-pass").addEventListener("click", () => byId("pass-modal").classList.add("hidden"));
+  byId("pass-modal").addEventListener("click", event => { if (event.target === byId("pass-modal")) byId("pass-modal").classList.add("hidden"); });
+  byId("name-form").addEventListener("submit", saveName);
+  byId("name-back").addEventListener("click", backToLogin);
   byId("sign-out").addEventListener("click", signOut);
   byId("reservation-form").addEventListener("submit", makeReservation);
   byId("cal-prev").addEventListener("click", () => {

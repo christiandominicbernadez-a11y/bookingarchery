@@ -12,7 +12,7 @@ Files in this folder (this is what goes on GitHub / Vercel):
 
 SETUP (once)
  1. Create a free project at supabase.com.
- 2. In Supabase > SQL Editor, run 1-setup.sql, then 4-open-dates.sql, then 5-weekly-limit.sql (from the separate supabase-sql folder).
+ 2. In Supabase > SQL Editor, run 1-setup.sql, then 4-open-dates.sql, then 5-weekly-limit.sql, then 6-cancellation-history.sql, then 7-member-names.sql, then 8-activity-log-and-borrowing.sql (from the separate supabase-sql folder).
  3. In Supabase > Authentication > Users, create one account per officer (tick "Auto Confirm User").
     Then edit and run 2-add-officers.sql with those same emails.
  4. In Supabase > Authentication > Sign In / Providers (or Settings), turn OFF "Allow new users to sign up".
@@ -34,6 +34,33 @@ WEEKLY LIMIT
  - If a student missed a booking for a valid reason, press "Reset weekly limit" (Members page or
    Reservations table). Their earlier bookings stay in the records but stop counting.
  - To change the limit, edit c_weekly_limit in 5-weekly-limit.sql (and WEEKLY_LIMIT in admin.js).
+
+CANCELLATIONS AND BOOKING CREDIT
+ - Officers: the Cancellations page lists who cancelled, the bow, the original date and time,
+   when it was cancelled, and whether the booking credit was restored.
+ - Officer cancels always restore the credit. A student who cancels 24 or more hours before the
+   time slot gets it back; later than that it still counts toward their 2 per week.
+ - To change the 24 hours, edit c_restore_hours in 6-cancellation-history.sql.
+ - The booking calendar works out availability for the bow the student picked: a day that is full
+   for that bow shows "Full" and cannot be tapped.
+
+STUDENT NAMES
+ - On a student's first login they type their full name once. They cannot change it afterwards.
+ - Officers see the name beside the ID everywhere and can correct it: Members page > Edit name.
+ - Students who already booked are asked for their name the next time they sign in.
+
+BORROWING TRACKER AND QR PASS
+ - Every booking has a QR pass (student: Dashboard > My reservations > Show QR pass).
+ - Officer: Borrowing > Scan QR pass opens the phone camera (allow camera access once). Scanning shows
+   the student, bow and time. If valid for today, one tap marks it Picked up; later, Mark returned.
+ - A bow that is not returned 30 minutes after its time slot ends shows as Overdue.
+ - A pass only works on the booked day, and not if the booking was cancelled.
+ - If the camera does not work, type the reference number (CSU-XXXXXXXX) in the scan window.
+
+OFFICER ACTIVITY LOG
+ - Activity log page: who cancelled a booking, reset a weekly limit, changed a name, opened or closed
+   a date, added/edited/removed equipment, picked up / returned a bow. Recorded by the database,
+   so entries cannot be skipped, edited or deleted.
 
 SECURITY NOTES
  - The anon key in config.js is meant to be public. Never use the service_role key.

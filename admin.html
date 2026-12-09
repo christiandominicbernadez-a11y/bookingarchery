@@ -14,9 +14,12 @@
     <nav>
       <button class="side-link active" data-view="dashboard"><span>⌂</span> Dashboard</button>
       <button class="side-link" data-view="reservations"><span>▦</span> Reservations</button>
+      <button class="side-link" data-view="borrowing"><span>⇄</span> Borrowing</button>
       <button class="side-link" data-view="equipment"><span>⌁</span> Equipment</button>
       <button class="side-link" data-view="dates"><span>◫</span> Open Dates</button>
+      <button class="side-link" data-view="cancels"><span>⊘</span> Cancellations</button>
       <button class="side-link" data-view="members"><span>♙</span> Members</button>
+      <button class="side-link" data-view="activity"><span>☰</span> Activity log</button>
     </nav>
     <div class="sidebar-footer"><strong>CSU</strong><small>CARAGA STATE UNIVERSITY<br>ARCHERY CLUB</small></div>
   </aside>
@@ -32,7 +35,7 @@
       </section>
       <section class="toolbar"><label class="search"><span>⌕</span><input id="search" type="search" placeholder="Search by member ID, reference number, or bow name..."></label><label class="date-filter">▦ <input type="date" id="date-filter" aria-label="Filter by date"></label><button class="clear-filter" id="clear-filter">Clear filters</button></section>
       <section class="table-panel"><div class="panel-heading"><div><span class="panel-icon">▦</span><h2 id="table-title">Recent Reservations</h2></div><span id="result-count">0 reservations</span></div>
-        <div class="table-scroll"><table><thead><tr><th>REFERENCE #</th><th>MEMBER ID</th><th>BOW NAME</th><th>BOW TYPE</th><th>DATE</th><th>TIME SLOT</th><th>PICKUP LOCATION</th><th>STATUS</th><th></th></tr></thead><tbody id="reservation-rows"></tbody></table></div>
+        <div class="table-scroll"><table><thead><tr><th>REFERENCE #</th><th>MEMBER ID</th><th>NAME</th><th>BOW NAME</th><th>BOW TYPE</th><th>DATE</th><th>TIME SLOT</th><th>PICKUP LOCATION</th><th>STATUS</th><th></th></tr></thead><tbody id="reservation-rows"></tbody></table></div>
         <div id="empty-state" class="empty-state"><div class="empty-icon">◇</div><h3>No reservations found</h3><p>Reservations will appear here once members book equipment.</p></div>
       </section>
       <section class="secondary-panel hidden" id="equipment-panel">
@@ -67,14 +70,44 @@
           </div>
         </div>
       </section>
+      <section class="secondary-panel hidden" id="borrowing-panel"><div class="panel-heading"><div><span class="panel-icon">⇄</span><h2>Borrowing tracker</h2></div><button class="scan-open" id="open-scan" type="button">Scan QR pass</button></div>
+        <div class="borrow-stats"><div><strong id="bw-waiting">0</strong><small>WAITING FOR PICKUP TODAY</small></div><div><strong id="bw-out">0</strong><small>BORROWED NOW</small></div><div class="bad"><strong id="bw-overdue">0</strong><small>OVERDUE</small></div><div><strong id="bw-returned">0</strong><small>RETURNED TODAY</small></div></div>
+        <p class="members-note">Today's bookings, plus any bow that is still out. A bow counts as <strong>Overdue</strong> when it is not returned 30 minutes after its time slot ends.</p>
+        <div class="table-scroll"><table class="members-table"><thead><tr><th>WHEN</th><th>STUDENT</th><th>BOW</th><th>STATUS</th><th>ACTION</th></tr></thead><tbody id="borrow-rows"></tbody></table></div>
+        <p id="borrow-empty" class="members-note hidden">Nothing to hand out or collect right now.</p></section>
+      <section class="secondary-panel hidden" id="activity-panel"><div class="panel-heading"><div><span class="panel-icon">☰</span><h2>Officer activity log</h2></div><span id="activity-summary"></span></div>
+        <p class="members-note">Every officer action is recorded automatically by the database: who did it and when. Entries cannot be edited or deleted.</p>
+        <div class="members-tools"><input id="activity-search" type="search" placeholder="Search an officer email or action" autocomplete="off"></div>
+        <div class="table-scroll"><table class="members-table cancels-table"><thead><tr><th>WHEN</th><th>OFFICER</th><th>ACTION</th><th>DETAILS</th></tr></thead><tbody id="activity-rows"></tbody></table></div>
+        <p id="activity-empty" class="members-note hidden">No activity recorded yet. If this stays empty after officers have done things, run 8-activity-log-and-borrowing.sql in Supabase.</p></section>
+      <section class="secondary-panel hidden" id="cancels-panel"><div class="panel-heading"><div><span class="panel-icon">⊘</span><h2>Cancellation history</h2></div><span id="cancels-summary"></span></div>
+        <p class="members-note">Every cancelled reservation: who cancelled it, which bow, the original date and time, when it was cancelled, and whether the student's booking credit was restored. Officer cancellations always restore the credit. A student who cancels 24 hours or more before the time slot gets it back.</p>
+        <div class="members-tools"><input id="cancel-search" type="search" placeholder="Search a student ID, officer email or bow" autocomplete="off"></div>
+        <div class="table-scroll"><table class="members-table cancels-table"><thead><tr><th>CANCELLED AT</th><th>CANCELLED BY</th><th>STUDENT</th><th>BOW</th><th>ORIGINAL DATE &amp; TIME</th><th>CREDIT RESTORED</th></tr></thead><tbody id="cancel-rows"></tbody></table></div>
+        <p id="cancels-empty" class="members-note hidden">No cancellations yet.</p></section>
       <section class="secondary-panel hidden" id="members-panel"><div class="panel-heading"><div><span class="panel-icon">♙</span><h2>Members</h2></div><span id="members-result">Authorized members</span></div><p class="members-note">Each student can book <strong>2 times per week</strong> (Monday to Sunday). Below you can see how many times each student has booked. If a student missed a booking for a valid reason, press <strong>Reset weekly limit</strong> so their earlier bookings stop counting.</p>
-        <div class="members-tools"><input id="member-search" type="search" placeholder="Search a student ID, e.g. 261-01097" autocomplete="off"><span id="members-shown" class="members-shown"></span></div>
-        <div class="table-scroll"><table class="members-table"><thead><tr><th>MEMBER ID</th><th>TOTAL BOOKINGS</th><th>THIS WEEK</th><th>NEXT WEEK</th><th>LAST BOOKING</th><th>ACTION</th></tr></thead><tbody id="member-rows"></tbody></table></div>
+        <div class="members-tools"><input id="member-search" type="search" placeholder="Search a student ID or name" autocomplete="off"><span id="members-shown" class="members-shown"></span></div>
+        <p id="members-named" class="members-note members-named"></p>
+        <div class="table-scroll"><table class="members-table"><thead><tr><th>MEMBER ID</th><th>NAME</th><th>TOTAL BOOKINGS</th><th>THIS WEEK</th><th>NEXT WEEK</th><th>LAST BOOKING</th><th>ACTION</th></tr></thead><tbody id="member-rows"></tbody></table></div>
         <p id="members-empty" class="members-note hidden">No students match. Student IDs look like 261-01097.</p></section>
     </main>
   </div>
   </div>
+  <!-- Scan a student's QR pass -->
+  <div id="scan-modal" class="scan-modal hidden" role="dialog" aria-modal="true" aria-label="Scan QR pass">
+    <div class="scan-card-wrap">
+      <button class="scan-close" id="close-scan" aria-label="Close">×</button>
+      <h2>Scan QR pass</h2>
+      <video id="scan-video" class="scan-video" playsinline muted></video>
+      <p id="scan-note" class="members-note"></p>
+      <div id="scan-result"></div>
+      <button class="clear-filter" id="scan-again" type="button">Scan another pass</button>
+      <form id="scan-form" class="scan-form"><input id="scan-code" type="text" placeholder="Or type the reference number" autocomplete="off"><button class="row-action" type="submit">Check</button></form>
+    </div>
+  </div>
+
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.3/dist/umd/supabase.js"></script>
   <script src="config.js"></script>
+  <script src="vendor/jsQR.js"></script>
   <script src="admin.js"></script>
 </body></html>

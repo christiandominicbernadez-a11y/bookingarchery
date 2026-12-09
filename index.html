@@ -32,6 +32,19 @@
         <p id="login-message" class="form-message" role="status"></p>
       </form>
 
+      <form id="name-form" class="hidden">
+        <p class="name-hello">First time here, <strong id="name-for"></strong>.</p>
+        <label for="full-name">Your full name</label>
+        <div class="input-wrap">
+          <span class="input-icon" aria-hidden="true">♙</span>
+          <input id="full-name" name="full-name" type="text" placeholder="e.g. Juan Dela Cruz" autocomplete="name" maxlength="80" required>
+        </div>
+        <p class="name-warning"><strong>You can only enter this once.</strong> Check the spelling. Only an officer can change it later.</p>
+        <button class="button button-gold full-width" type="submit">Save and continue <span>→</span></button>
+        <button class="name-back" id="name-back" type="button">← Use a different ID</button>
+        <p id="name-message" class="form-message" role="status"></p>
+      </form>
+
       <div class="notice">
         <span class="notice-icon">ⓘ</span>
         <p><strong>Bring your physical ID.</strong> It will be checked at the Archery Club equipment room when you pick up your bow.</p>
@@ -142,7 +155,7 @@
               <button type="button" id="cal-next" aria-label="Next month">›</button>
             </div>
             <div class="cal-grid" id="cal-grid"></div>
-            <p class="cal-legend"><i></i>Open for booking <span>· Dates without a dot are closed</span></p>
+            <p class="cal-legend"><i></i>Open for booking <span>· Dates without a dot are closed or full for this bow</span></p>
           </div>
           <div class="slot-panel">
             <h3 id="slot-heading">Available time slots</h3>
@@ -174,8 +187,23 @@
     </div>
   </div>
 
+  <!-- Reservation QR pass -->
+  <div id="pass-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="pass-title">
+    <div class="modal-card pass-card">
+      <button class="modal-close" id="close-pass" aria-label="Close">×</button>
+      <p class="eyebrow">RESERVATION PASS</p>
+      <h2 id="pass-title">Bow</h2>
+      <img id="pass-qr" class="pass-qr" alt="QR code for your reservation">
+      <p id="pass-when" class="pass-when"></p>
+      <p id="pass-who" class="pass-who"></p>
+      <p id="pass-ref" class="pass-ref"></p>
+      <p class="muted">Show this QR code and your physical ID to an officer when you pick up the bow.</p>
+    </div>
+  </div>
+
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.3/dist/umd/supabase.js"></script>
   <script src="config.js"></script>
+  <script src="vendor/qrcode.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

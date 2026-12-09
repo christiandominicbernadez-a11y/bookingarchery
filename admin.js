@@ -8,7 +8,9 @@ const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(
 let ALL = [];     // every reservation
 let BOWS = [];    // every bow
 let MEMBER_TOTAL = 0;
+let LOG = [];           // officer activity log, newest first
 let MEMBERS = [];       // every authorized student: { member_id, cooldown_reset_at }
+const nameOf = id => { const m = MEMBERS.find(x => x.member_id === id); return (m && m.full_name) || ''; };
 const WEEKLY_LIMIT = 2; // keep in sync with 5-weekly-limit.sql
 let currentView = 'dashboard';
 let OPEN = new Set();   // dates opened for booking
@@ -22,7 +24,9 @@ const ymd = (y, m, d) => `${y}-${String(m + 1).padStart(2, '0')}-${String(d).pad
 function prettyDate(ds) { const [y, m, d] = ds.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString('en-PH', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }); }
 
 function fromRow(r) {
-  return { id: r.id, reference: r.reference, memberId: r.member_id, bowId: r.bow_id, bowName: r.bow_name, bowType: r.bow_type, date: r.date, timeSlot: r.time_slot, status: r.status, createdAt: r.created_at };
+  return { id: r.id, reference: r.reference, memberId: r.member_id, bowId: r.bow_id, bowName: r.bow_name, bowType: r.bow_type, date: r.date, timeSlot: r.time_slot, status: r.status, createdAt: r.created_at,
+    passToken: r.pass_token, pickedUpAt: r.picked_up_at, pickedUpBy: r.picked_up_by, returnedAt: r.returned_at, returnedBy: r.returned_by,
+    cancelledAt: r.cancelled_at, cancelledBy: r.cancelled_by, cancelledByRole: r.cancelled_by_role, creditRestored: r.credit_restored };
 }
 const read = () => ALL;
 const readBows = () => BOWS;
@@ -43,11 +47,12 @@ function toast(text) {
 function failed(error, what) { console.error(error); alert(`${what} did not work. ${error && error.message ? error.message : 'Check your internet connection and try again.'}`); }
 
 async function loadAll() {
-  const [res, bows, members, od] = await Promise.all([
+  const [res, bows, members, od, log] = await Promise.all([
     sb.from('reservations').select('*').order('date', { ascending: true }),
     sb.from('bows').select('*').order('id'),
-    sb.from('members').select('member_id, cooldown_reset_at').order('member_id'),
-    sb.from('open_dates').select('date')
+    sb.from('members').select('member_id, cooldown_reset_at, full_name').order('member_id'),
+    sb.from('open_dates').select('date'),
+    sb.from('activity_log').select('*').order('at', { ascending: false }).limit(500)
   ]);
   if (res.error) throw res.error;
   if (bows.error) throw bows.error;
@@ -58,9 +63,10 @@ async function loadAll() {
   if (members.error) throw members.error;
   MEMBERS = members.data || [];
   MEMBER_TOTAL = MEMBERS.length;
+  LOG = log.error ? [] : (log.data || []);   // the log is optional until 8-activity-log-and-borrowing.sql is run
 }
 async function reloadAndRender() {
-  try { await loadAll(); renderEquipment(); renderDates(); renderMembers(); render(); } catch (e) { console.error(e); setLive('offline'); }
+  try { await loadAll(); renderEquipment(); renderDates(); renderMembers(); renderCancellations(); renderBorrowing(); renderActivity(); render(); } catch (e) { console.error(e); setLive('offline'); }
 }
 
 function render() {
@@ -76,7 +82,7 @@ function render() {
   $('members-result').textContent = `${MEMBER_TOTAL} authorized member${MEMBER_TOTAL === 1 ? '' : 's'}`;
   let filtered = all.filter(item => {
     const b = bowFor(item.bowId, item);
-    const hay = [ref(item), item.memberId, b.name, b.type, item.status, item.date].join(' ').toLowerCase();
+    const hay = [ref(item), item.memberId, nameOf(item.memberId), b.name, b.type, item.status, item.date].join(' ').toLowerCase();
     return (!search || hay.includes(search)) && (!date || item.date === date);
   }).sort((a,b) => a.date.localeCompare(b.date) || String(a.timeSlot).localeCompare(String(b.timeSlot)));
   $('result-count').textContent = `${filtered.length} reservation${filtered.length === 1 ? '' : 's'}`;
@@ -84,22 +90,10 @@ function render() {
   $('empty-state').classList.toggle('hidden', filtered.length > 0);
   filtered.forEach(item => {
     const b = bowFor(item.bowId, item), tr = document.createElement('tr');
-    [ref(item), item.memberId, b.name, b.type, item.date, slotLabel(item.timeSlot), b.location].forEach(value => { const td = document.createElement('td'); td.textContent = value || '—'; tr.appendChild(td); });
-    const statusTd = document.createElement('td'), badge = document.createElement('span');
-    badge.className = 'status' + (item.status === 'Cancelled' ? ' cancelled' : '');
-    badge.textContent = item.status === 'Cancelled' ? 'Cancelled' : item.status === 'Completed' ? 'Completed' : 'Confirmed';
-    statusTd.appendChild(badge); tr.appendChild(statusTd);
-    const actionTd = document.createElement('td');
-    if (item.status !== 'Cancelled') {
-      const button = document.createElement('button'); button.className = 'row-action'; button.textContent = 'Cancel';
-      button.addEventListener('click', async () => {
-        if (!confirm(`Cancel reservation for ${item.memberId}? A cancelled booking still counts toward their weekly limit unless an officer resets it.`)) return;
-        const { error } = await sb.from('reservations').update({ status: 'Cancelled' }).eq('id', item.id);
-        if (error) return failed(error, 'Cancelling');
-        await reloadAndRender();
-      });
-      actionTd.appendChild(button);
-    }
+    [ref(item), item.memberId, nameOf(item.memberId), b.name, b.type, item.date, slotLabel(item.timeSlot), b.location].forEach(value => { const td = document.createElement('td'); td.textContent = value || '—'; tr.appendChild(td); });
+    const statusTd = document.createElement('td'); statusTd.appendChild(stateBadge(item)); tr.appendChild(statusTd);
+    const actionTd = document.createElement('td'); actionTd.className = 'action-cell';
+    actionButtons(item).forEach(btn => actionTd.appendChild(btn));
     const resetButton = document.createElement('button'); resetButton.className = 'row-action'; resetButton.textContent = 'Reset weekly limit';
     resetButton.title = 'Use when the student had a valid reason for missing a booking';
     resetButton.addEventListener('click', () => resetWeeklyLimit(item.memberId));
@@ -138,6 +132,221 @@ function renderEquipment() {
   });
 }
 
+
+// ---------- Borrowing tracker: states, buttons, QR scanning ----------
+
+const GRACE_MINUTES = 30;   // how long after the slot ends before an unreturned bow counts as overdue
+const slotEnd = (date, slot) => new Date(`${date}T${String(slot).split('–')[1]}:00+08:00`);
+// Reserved -> Picked up -> Returned.  Overdue = picked up but not returned after the slot + grace.  Missed = never picked up.
+function reservationState(x) {
+  if (x.status === 'Cancelled') return 'Cancelled';
+  if (x.returnedAt) return 'Returned';
+  const late = Date.now() > slotEnd(x.date, x.timeSlot).getTime() + GRACE_MINUTES * 60000;
+  if (x.pickedUpAt) return late ? 'Overdue' : 'Picked up';
+  return late ? 'Missed' : 'Reserved';
+}
+function stateBadge(x) {
+  const st = reservationState(x), b = document.createElement('span');
+  b.className = 'status state-' + st.toLowerCase().replace(' ', '-') + (st === 'Cancelled' ? ' cancelled' : '');
+  b.textContent = st; return b;
+}
+const timeOnly = iso => iso ? new Date(iso).toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit' }) : '';
+
+function actionButtons(item) {
+  const st = reservationState(item), out = [];
+  const mk = (label, fn, cls = '') => { const b = document.createElement('button'); b.className = 'row-action ' + cls; b.textContent = label; b.addEventListener('click', fn); return b; };
+  if (st === 'Reserved' || (st === 'Missed' && item.date === today())) out.push(mk('Mark picked up', () => borrowAction(item, 'pickup')));
+  if (st === 'Picked up' || st === 'Overdue') { out.push(mk('Mark returned', () => borrowAction(item, 'return'))); out.push(mk('Undo pickup', () => borrowAction(item, 'undo_pickup'), 'ghost')); }
+  if (st === 'Returned') out.push(mk('Undo return', () => borrowAction(item, 'undo_return'), 'ghost'));
+  if (st === 'Reserved' || st === 'Missed') out.push(mk('Cancel', () => cancelBooking(item), 'ghost'));
+  return out;
+}
+
+async function cancelBooking(item) {
+  if (!confirm(`Cancel reservation for ${item.memberId}? The student gets their booking credit back, and this is saved in the Cancellations history.`)) return;
+  const { error } = await sb.from('reservations').update({ status: 'Cancelled' }).eq('id', item.id);
+  if (error) return failed(error, 'Cancelling');
+  await reloadAndRender();
+}
+
+const BORROW_ERRORS = {
+  wrong_day: r => `This booking is for ${r.date}, not today. Bows can only be picked up on the booked day.`,
+  already_picked_up: () => 'This bow was already marked as picked up.',
+  already_returned: () => 'This bow was already marked as returned.',
+  not_picked_up: () => 'This bow has not been picked up yet.',
+  not_active: () => 'This reservation is cancelled.',
+  not_officer: () => 'Only signed-in officers can do this.',
+  not_found: () => 'Reservation not found.'
+};
+async function borrowAction(item, action) {
+  const { data, error } = await sb.rpc('officer_borrow_action', { p_id: item.id, p_action: action });
+  if (error) return failed(error, 'Updating the borrowing status');
+  if (!data.ok) { alert((BORROW_ERRORS[data.code] || (() => 'That could not be done.'))(data)); await reloadAndRender(); return data; }
+  await reloadAndRender();
+  const who = nameOf(item.memberId) || item.memberId;
+  toast({ pickup: `Picked up: ${who} · ${item.bowName}`, return: `Returned: ${who} · ${item.bowName}`, undo_pickup: `Pickup undone: ${who}`, undo_return: `Return undone: ${who}` }[action]);
+  return data;
+}
+
+function renderBorrowing() {
+  const body = $('borrow-rows'); if (!body) return;
+  const t = today();
+  const live = ALL.filter(x => x.status !== 'Cancelled' && (x.date === t || ['Picked up', 'Overdue'].includes(reservationState(x))));
+  const order = { Overdue: 0, 'Picked up': 1, Reserved: 2, Missed: 3, Returned: 4 };
+  live.sort((a, b) => order[reservationState(a)] - order[reservationState(b)] || a.date.localeCompare(b.date) || String(a.timeSlot).localeCompare(String(b.timeSlot)));
+  const n = st => ALL.filter(x => reservationState(x) === st).length;
+  $('bw-waiting').textContent = ALL.filter(x => x.date === t && reservationState(x) === 'Reserved').length;
+  $('bw-out').textContent = n('Picked up');
+  $('bw-overdue').textContent = n('Overdue');
+  $('bw-returned').textContent = ALL.filter(x => x.date === t && reservationState(x) === 'Returned').length;
+  body.replaceChildren();
+  $('borrow-empty').classList.toggle('hidden', live.length > 0);
+  live.forEach(x => {
+    const tr = document.createElement('tr');
+    const who = document.createElement('td'); who.textContent = x.memberId; if (nameOf(x.memberId)) { const sm = document.createElement('small'); sm.className = 'reset-note'; sm.textContent = ' · ' + nameOf(x.memberId); who.appendChild(sm); }
+    [`${shortDay(x.date)} · ${slotLabel(x.timeSlot)}`].forEach(v => { const td = document.createElement('td'); td.textContent = v; tr.appendChild(td); });
+    tr.appendChild(who);
+    const bowTd = document.createElement('td'); bowTd.textContent = x.bowName; tr.appendChild(bowTd);
+    const stTd = document.createElement('td'); stTd.appendChild(stateBadge(x));
+    if (x.pickedUpAt) { const sm = document.createElement('small'); sm.className = 'reset-note'; sm.textContent = ` out ${timeOnly(x.pickedUpAt)}${x.returnedAt ? ', back ' + timeOnly(x.returnedAt) : ''}`; stTd.appendChild(sm); }
+    tr.appendChild(stTd);
+    const act = document.createElement('td'); act.className = 'action-cell'; actionButtons(x).forEach(b => act.appendChild(b)); tr.appendChild(act);
+    body.appendChild(tr);
+  });
+}
+
+// ---- QR scanning (camera) ----
+let scanStream = null, scanTimer = null;
+function stopScan() {
+  if (scanTimer) { clearInterval(scanTimer); scanTimer = null; }
+  if (scanStream) { scanStream.getTracks().forEach(t => t.stop()); scanStream = null; }
+  const v = $('scan-video'); if (v) v.srcObject = null;
+}
+function openScan() { $('scan-modal').classList.remove('hidden'); $('scan-result').replaceChildren(); $('scan-code').value = ''; startScan(); }
+function closeScan() { stopScan(); $('scan-modal').classList.add('hidden'); }
+async function startScan() {
+  const note = $('scan-note'); note.textContent = '';
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { note.textContent = 'This browser cannot use the camera here. Type the reference number below instead.'; return; }
+  try {
+    scanStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
+    const v = $('scan-video'); v.srcObject = scanStream; await v.play();
+    const canvas = document.createElement('canvas'), ctx = canvas.getContext('2d', { willReadFrequently: true });
+    note.textContent = 'Point the camera at the student\'s QR pass.';
+    scanTimer = setInterval(() => {
+      if (!v.videoWidth) return;
+      canvas.width = v.videoWidth; canvas.height = v.videoHeight; ctx.drawImage(v, 0, 0);
+      const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      const code = window.jsQR && jsQR(img.data, img.width, img.height, { inversionAttempts: 'dontInvert' });
+      if (code && code.data) { stopScan(); checkPass(code.data); }
+    }, 250);
+  } catch (e) {
+    note.textContent = 'Camera is blocked or unavailable. Allow camera access for this site, or type the reference number below.';
+  }
+}
+
+// Look a pass up by its QR text, its secret code or its reference number, and show what the officer should do.
+async function checkPass(text) {
+  const raw = String(text || '').trim(); if (!raw) return;
+  const box = $('scan-result'); box.replaceChildren();
+  const card = (cls, title, lines, buttons) => {
+    const d = document.createElement('div'); d.className = 'scan-card ' + cls;
+    const h = document.createElement('strong'); h.textContent = title; d.appendChild(h);
+    lines.filter(Boolean).forEach(l => { const p = document.createElement('p'); p.textContent = l; d.appendChild(p); });
+    (buttons || []).forEach(b => d.appendChild(b)); box.appendChild(d);
+  };
+  const token = raw.replace(/^CSUAC:/i, '').trim();
+  let item = ALL.find(x => x.reference && x.reference.toLowerCase() === token.toLowerCase());
+  if (!item) { const { data } = await sb.from('reservations').select('*').eq('pass_token', token); if (data && data[0]) item = fromRow(data[0]); }
+  if (!item) return card('bad', '✗ Not a valid pass', ['No reservation matches this code.']);
+  const st = reservationState(item), who = nameOf(item.memberId);
+  const info = [who ? `${who} · ${item.memberId}` : item.memberId, `${item.bowName} (${item.bowType})`, `${item.date} · ${slotLabel(item.timeSlot)}`, item.reference ? `Reference ${item.reference}` : ''];
+  const done = async action => { const r = await borrowAction(item, action); if (r && r.ok) { const again = ALL.find(x => x.id === item.id); box.replaceChildren(); card('ok', action === 'pickup' ? '✓ Marked as picked up' : '✓ Marked as returned', [who || item.memberId, `${item.bowName}`]); } };
+  const btn = (label, action) => { const b = document.createElement('button'); b.className = 'scan-act'; b.textContent = label; b.addEventListener('click', () => done(action)); return b; };
+  const remind = 'Check their physical ID before handing over the bow.';
+  if (st === 'Cancelled') return card('bad', '✗ This reservation was cancelled', info);
+  if (st === 'Returned') return card('warn', 'Already returned', [...info, `Returned at ${timeOnly(item.returnedAt)}`]);
+  if (st === 'Picked up' || st === 'Overdue') return card(st === 'Overdue' ? 'bad' : 'warn', st === 'Overdue' ? '⚠ Overdue: picked up, not returned' : 'Already picked up', [...info, `Picked up at ${timeOnly(item.pickedUpAt)}`], [btn('Mark returned', 'return')]);
+  if (item.date !== today()) return card('bad', `✗ This booking is for ${item.date}, not today`, info);
+  return card('good', st === 'Missed' ? '✓ Valid for today (slot already ended)' : '✓ Valid for today', [...info, remind], [btn('Mark picked up', 'pickup')]);
+}
+
+// ---------- Activity log ----------
+
+const ACTION_TEXT = {
+  cancel_reservation: d => `Cancelled ${who(d.member_id)}'s booking: ${d.bow} · ${d.date} · ${slotLabel(d.slot)}${d.credit_restored === false ? ' (credit not restored)' : ' (credit restored)'}`,
+  reset_weekly_limit: d => `Reset the weekly limit for ${who(d.member_id)}`,
+  edit_name: d => `Changed the name of ${d.member_id}: "${d.old || 'none'}" to "${d.new}"`,
+  add_bow: d => `Added equipment: ${d.name} (${d.type})`,
+  edit_bow: d => `Edited equipment: ${d.name} (${d.type})`,
+  remove_bow: d => `Removed equipment: ${d.name} (${d.type})`,
+  delete_reservations: d => `Deleted all reservation records (${d.count})`,
+  borrow_pickup: d => `Marked picked up: ${who(d.member_id)} · ${d.bow} · ${d.date} · ${slotLabel(d.slot)}`,
+  borrow_return: d => `Marked returned: ${who(d.member_id)} · ${d.bow} · ${d.date} · ${slotLabel(d.slot)}`,
+  borrow_undo_pickup: d => `Undid a pickup: ${who(d.member_id)} · ${d.bow} · ${d.date}`,
+  borrow_undo_return: d => `Undid a return: ${who(d.member_id)} · ${d.bow} · ${d.date}`
+};
+const ACTION_LABEL = { cancel_reservation: 'Cancelled booking', reset_weekly_limit: 'Reset weekly limit', edit_name: 'Changed name', open_date: 'Opened date', close_date: 'Closed date', add_bow: 'Added equipment', edit_bow: 'Edited equipment', remove_bow: 'Removed equipment', delete_reservations: 'Deleted data', borrow_pickup: 'Picked up', borrow_return: 'Returned', borrow_undo_pickup: 'Undid pickup', borrow_undo_return: 'Undid return' };
+function who(id) { const n = nameOf(id); return n ? `${n} (${id})` : id; }
+
+// Opening or closing many dates at once becomes one line.
+function groupedLog() {
+  const out = [];
+  LOG.forEach(e => {
+    const prev = out[out.length - 1];
+    if (prev && (e.action === 'open_date' || e.action === 'close_date') && prev.action === e.action && prev.actor === e.actor && Math.abs(new Date(prev.at) - new Date(e.at)) < 15000) { prev.dates.push(e.details.date); prev.kept += (e.details.bookings_kept || 0); return; }
+    out.push({ ...e, dates: e.details && e.details.date ? [e.details.date] : [], kept: (e.details && e.details.bookings_kept) || 0 });
+  });
+  return out;
+}
+function describe(e) {
+  if (e.action === 'open_date' || e.action === 'close_date') {
+    const ds = e.dates.slice().sort(), verb = e.action === 'open_date' ? 'Opened' : 'Closed';
+    const kept = e.kept ? ` (${e.kept} existing booking${e.kept === 1 ? '' : 's'} kept)` : '';
+    return ds.length === 1 ? `${verb} ${ds[0]} for booking${kept}` : `${verb} ${ds.length} dates for booking: ${ds[0]} to ${ds[ds.length - 1]}${kept}`;
+  }
+  return (ACTION_TEXT[e.action] || (() => e.action))(e.details || {});
+}
+function renderActivity() {
+  const body = $('activity-rows'); if (!body) return;
+  const q = $('activity-search').value.trim().toLowerCase();
+  const rows = groupedLog().map(e => ({ e, text: describe(e) })).filter(r => !q || (r.e.actor + ' ' + r.text + ' ' + (ACTION_LABEL[r.e.action] || '')).toLowerCase().includes(q));
+  body.replaceChildren();
+  $('activity-empty').classList.toggle('hidden', rows.length > 0);
+  $('activity-summary').textContent = `${LOG.length} recorded action${LOG.length === 1 ? '' : 's'}`;
+  rows.forEach(({ e, text }) => {
+    const tr = document.createElement('tr');
+    [stamp(e.at), e.actor, ACTION_LABEL[e.action] || e.action, text].forEach(v => { const td = document.createElement('td'); td.textContent = v; tr.appendChild(td); });
+    body.appendChild(tr);
+  });
+}
+
+// ---------- Cancellation history ----------
+
+const stamp = iso => iso ? new Date(iso).toLocaleString('en-PH', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'Not recorded';
+
+function renderCancellations() {
+  const body = $('cancel-rows'); if (!body) return;
+  const q = $('cancel-search').value.trim().toLowerCase();
+  const all = ALL.filter(x => x.status === 'Cancelled');
+  const byId = new Map(BOWS.map(b => [b.id, b]));
+  const rows = all.filter(x => !q || [x.memberId, nameOf(x.memberId), x.cancelledBy, x.bowName, x.date, ref(x)].join(' ').toLowerCase().includes(q))
+    .sort((a, b) => (b.cancelledAt || '').localeCompare(a.cancelledAt || ''));
+  body.replaceChildren();
+  $('cancels-empty').classList.toggle('hidden', rows.length > 0);
+  const restored = all.filter(x => x.creditRestored === true).length;
+  $('cancels-summary').textContent = `${all.length} cancellation${all.length === 1 ? '' : 's'} · ${restored} credit${restored === 1 ? '' : 's'} restored · ${all.filter(x => x.creditRestored === false).length} not restored`;
+  rows.forEach(x => {
+    const tr = document.createElement('tr');
+    const who = x.cancelledByRole === 'student' ? `Student · ${x.cancelledBy}` : x.cancelledByRole === 'officer' ? `Officer · ${x.cancelledBy}` : 'Not recorded';
+    const cells = [stamp(x.cancelledAt), who, x.memberId + (nameOf(x.memberId) ? ' · ' + nameOf(x.memberId) : ''), x.bowName || (byId.get(x.bowId) || {}).name || '—', `${x.date} · ${slotLabel(x.timeSlot)}`];
+    cells.forEach(v => { const td = document.createElement('td'); td.textContent = v; tr.appendChild(td); });
+    const td = document.createElement('td'); const pill = document.createElement('span');
+    pill.className = 'limit-pill ' + (x.creditRestored === true ? 'some' : x.creditRestored === false ? 'full' : '');
+    pill.textContent = x.creditRestored === true ? 'Yes, restored' : x.creditRestored === false ? 'No, still counts' : 'Not recorded';
+    td.appendChild(pill); tr.appendChild(td); body.appendChild(tr);
+  });
+}
+
 // ---------- Members: how many times each student booked + weekly limit reset ----------
 
 const addDays = (ds, n) => { const [y, m, d] = ds.split('-').map(Number); const dt = new Date(y, m - 1, d + n); return ymd(dt.getFullYear(), dt.getMonth(), dt.getDate()); };
@@ -145,10 +354,21 @@ const addDays = (ds, n) => { const [y, m, d] = ds.split('-').map(Number); const 
 function weekStartOf(ds) { const [y, m, d] = ds.split('-').map(Number); return addDays(ds, -((new Date(y, m - 1, d).getDay() + 6) % 7)); }
 function shortDay(ds) { const [y, m, d] = ds.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString('en-PH', { month: 'short', day: 'numeric' }); }
 
-// Bookings that count toward the limit for one student in one week (cancelled ones count; bookings before an officer reset do not).
+// Bookings that count toward the limit for one student in one week (a cancelled one only stops counting if its credit was restored; bookings before an officer reset do not count).
 function weekCount(memberId, weekStart, resetAt) {
   const end = addDays(weekStart, 7);
-  return ALL.filter(x => x.memberId === memberId && x.date >= weekStart && x.date < end && (!resetAt || new Date(x.createdAt) > new Date(resetAt))).length;
+  return ALL.filter(x => x.memberId === memberId && !(x.status === 'Cancelled' && x.creditRestored) && x.date >= weekStart && x.date < end && (!resetAt || new Date(x.createdAt) > new Date(resetAt))).length;
+}
+
+async function editName(memberId, current) {
+  const input = prompt(`Full name for ${memberId} (first and last name):`, current || '');
+  if (input === null) return;
+  const name = input.replace(/\s+/g, ' ').trim();
+  if (name.length < 5 || name.length > 80 || !name.includes(' ') || /[0-9<>@#$%^&*()=+/\\|{}\[\]_;:"!?~`]/.test(name)) { alert('Please type a full name: first and last name, letters only.'); return; }
+  const { error } = await sb.from('members').update({ full_name: name, name_set_at: new Date().toISOString() }).eq('member_id', memberId);
+  if (error) return failed(error, 'Saving the name');
+  await reloadAndRender();
+  toast(`Name saved for ${memberId}: ${name}`);
 }
 
 async function resetWeeklyLimit(memberId) {
@@ -165,42 +385,51 @@ function renderMembers() {
   const thisWeek = weekStartOf(today()), nextWeek = addDays(thisWeek, 7);
   const bookedBy = new Map();
   ALL.forEach(x => { (bookedBy.get(x.memberId) || bookedBy.set(x.memberId, []).get(x.memberId)).push(x); });
-  const rows = MEMBERS.filter(m => q ? m.member_id.toLowerCase().includes(q) : bookedBy.has(m.member_id)).map(m => {
+  const rows = MEMBERS.filter(m => q ? (m.member_id + ' ' + (m.full_name || '')).toLowerCase().includes(q) : bookedBy.has(m.member_id)).map(m => {
     const list = bookedBy.get(m.member_id) || [];
-    return { id: m.member_id, resetAt: m.cooldown_reset_at, total: list.length,
+    return { id: m.member_id, name: m.full_name || '', resetAt: m.cooldown_reset_at, total: list.length,
       now: weekCount(m.member_id, thisWeek, m.cooldown_reset_at), next: weekCount(m.member_id, nextWeek, m.cooldown_reset_at),
       last: list.reduce((a, x) => (x.date > a ? x.date : a), '') };
   }).sort((a, b) => b.now - a.now || b.total - a.total || a.id.localeCompare(b.id));
   const shown = rows.slice(0, 100);
   body.replaceChildren();
   $('members-empty').classList.toggle('hidden', shown.length > 0);
+  $('members-named').textContent = `${MEMBERS.filter(m => m.full_name).length} of ${MEMBERS.length} students have entered their name.`;
   $('members-shown').textContent = q ? `${rows.length} match${rows.length === 1 ? '' : 'es'}${rows.length > 100 ? ' (showing the first 100)' : ''}` : `${rows.length} student${rows.length === 1 ? '' : 's'} with bookings · search to find anyone else`;
   shown.forEach(r => {
     const tr = document.createElement('tr');
     const idTd = document.createElement('td'); idTd.textContent = r.id;
     if (r.resetAt) { const s = document.createElement('small'); s.className = 'reset-note'; s.textContent = ` · limit reset ${new Date(r.resetAt).toLocaleDateString('en-PH', { month: 'short', day: 'numeric' })}`; idTd.appendChild(s); }
+    const nameTd = document.createElement('td');
+    if (r.name) nameTd.textContent = r.name; else { const e = document.createElement('em'); e.className = 'reset-note'; e.textContent = 'Name not set yet'; nameTd.appendChild(e); }
     const totalTd = document.createElement('td'); totalTd.textContent = r.total;
     const weekTd = (n) => { const td = document.createElement('td'); const b = document.createElement('span'); b.className = 'limit-pill' + (n >= WEEKLY_LIMIT ? ' full' : n ? ' some' : ''); b.textContent = `${n} / ${WEEKLY_LIMIT}`; td.appendChild(b); if (n >= WEEKLY_LIMIT) { const f = document.createElement('small'); f.className = 'reset-note'; f.textContent = ' limit reached'; td.appendChild(f); } return td; };
     const lastTd = document.createElement('td'); lastTd.textContent = r.last ? shortDay(r.last) : '—';
     const actTd = document.createElement('td'); const btn = document.createElement('button'); btn.className = 'row-action'; btn.textContent = 'Reset weekly limit';
     btn.title = 'Use when the student had a valid reason for missing a booking';
     btn.addEventListener('click', () => resetWeeklyLimit(r.id)); actTd.appendChild(btn);
-    tr.append(idTd, totalTd, weekTd(r.now), weekTd(r.next), lastTd, actTd); body.appendChild(tr);
+    const edit = document.createElement('button'); edit.className = 'row-action'; edit.textContent = r.name ? 'Edit name' : 'Set name'; edit.style.marginLeft = '6px';
+    edit.title = 'Correct the spelling of this student\'s name';
+    edit.addEventListener('click', () => editName(r.id, r.name)); actTd.appendChild(edit);
+    tr.append(idTd, nameTd, totalTd, weekTd(r.now), weekTd(r.next), lastTd, actTd); body.appendChild(tr);
   });
 }
 
 function show(view) {
   currentView = view;
   document.querySelectorAll('.side-link').forEach(b => b.classList.toggle('active', b.dataset.view === view));
-  $('table-title').textContent = view === 'dashboard' ? 'Recent Reservations' : view === 'reservations' ? 'All Reservations' : view === 'equipment' ? 'Equipment Overview' : view === 'dates' ? 'Open Dates' : 'Member Access';
+  $('table-title').textContent = view === 'dashboard' ? 'Recent Reservations' : view === 'reservations' ? 'All Reservations' : view === 'equipment' ? 'Equipment Overview' : view === 'dates' ? 'Open Dates' : view === 'cancels' ? 'Cancellation History' : view === 'borrowing' ? 'Borrowing' : view === 'activity' ? 'Activity Log' : 'Member Access';
   const tableView = view === 'dashboard' || view === 'reservations';
   document.querySelector('.table-panel').classList.toggle('hidden', !tableView);
   document.querySelector('.toolbar').classList.toggle('hidden', !tableView);
-  $('equipment-panel').classList.toggle('hidden', view !== 'equipment'); $('members-panel').classList.toggle('hidden', view !== 'members'); $('dates-panel').classList.toggle('hidden', view !== 'dates');
-  $('welcome-title').innerHTML = view === 'equipment' ? 'Club <em>equipment.</em>' : view === 'members' ? 'Member <em>access.</em>' : view === 'dates' ? 'Open <em>dates.</em>' : 'All <em>reservations.</em>';
+  $('equipment-panel').classList.toggle('hidden', view !== 'equipment'); $('members-panel').classList.toggle('hidden', view !== 'members'); $('dates-panel').classList.toggle('hidden', view !== 'dates'); $('cancels-panel').classList.toggle('hidden', view !== 'cancels'); $('borrowing-panel').classList.toggle('hidden', view !== 'borrowing'); $('activity-panel').classList.toggle('hidden', view !== 'activity');
+  $('welcome-title').innerHTML = view === 'equipment' ? 'Club <em>equipment.</em>' : view === 'members' ? 'Member <em>access.</em>' : view === 'dates' ? 'Open <em>dates.</em>' : view === 'cancels' ? 'Cancellation <em>history.</em>' : view === 'borrowing' ? 'Borrowing <em>tracker.</em>' : view === 'activity' ? 'Officer <em>activity.</em>' : 'All <em>reservations.</em>';
   if (view === 'equipment') renderEquipment();
   if (view === 'dates') renderDates();
   if (view === 'members') renderMembers();
+  if (view === 'cancels') renderCancellations();
+  if (view === 'borrowing') renderBorrowing();
+  if (view === 'activity') renderActivity();
   render();
 }
 
@@ -238,7 +467,7 @@ function renderDateDetail() {
   if (!selectedDate) { const p = document.createElement('p'); p.className = 'dates-muted'; p.textContent = 'Click a date to open or close it and see its bookings.'; box.appendChild(p); return; }
   const list = bookingsOn(selectedDate).sort((a, b) => String(a.timeSlot).localeCompare(String(b.timeSlot)));
   const h = document.createElement('h3'); h.textContent = `${OPEN.has(selectedDate) ? 'Open' : 'Closed'} · ${list.length} booking${list.length === 1 ? '' : 's'}`; box.appendChild(h);
-  list.forEach(x => { const row = document.createElement('p'); row.className = 'dates-booking'; row.textContent = `${slotLabel(x.timeSlot)} · ${x.bowName} · ${x.memberId}`; box.appendChild(row); });
+  list.forEach(x => { const row = document.createElement('p'); row.className = 'dates-booking'; row.textContent = `${slotLabel(x.timeSlot)} · ${x.bowName} · ${x.memberId}${nameOf(x.memberId) ? ' (' + nameOf(x.memberId) + ')' : ''}`; box.appendChild(row); });
   if (!list.length) { const p = document.createElement('p'); p.className = 'dates-muted'; p.textContent = 'No bookings on this date.'; box.appendChild(p); }
 }
 
@@ -267,7 +496,7 @@ function setLive(state) {
 }
 
 function describeBooking(row) {
-  return `${row.member_id} booked ${row.bow_name} · ${row.date} · ${slotLabel(row.time_slot)}`;
+  return `${row.member_id}${nameOf(row.member_id) ? ' (' + nameOf(row.member_id) + ')' : ''} booked ${row.bow_name} · ${row.date} · ${slotLabel(row.time_slot)}`;
 }
 
 function alertNewBooking(row) {
@@ -285,7 +514,7 @@ function subscribeLive() {
     .on('postgres_changes', { event: '*', schema: 'public', table: 'reservations' }, payload => {
       if (payload.eventType === 'INSERT' && payload.new) alertNewBooking(payload.new);
       if (payload.eventType === 'UPDATE' && payload.new && payload.new.status === 'Cancelled' && payload.old && payload.old.status === 'Reserved') {
-        toast(`Cancelled: ${payload.new.member_id} · ${payload.new.bow_name} · ${payload.new.date} · ${slotLabel(payload.new.time_slot)}`);
+        toast(`Cancelled: ${payload.new.member_id}${nameOf(payload.new.member_id) ? ' (' + nameOf(payload.new.member_id) + ')' : ''} · ${payload.new.bow_name} · ${payload.new.date} · ${slotLabel(payload.new.time_slot)}`);
       }
       reloadAndRender();
     })
@@ -306,6 +535,13 @@ $('search').addEventListener('input', render); $('date-filter').addEventListener
 $('clear-filter').addEventListener('click', () => { $('search').value = ''; $('date-filter').value = ''; render(); });
 $('refresh').addEventListener('click', () => reloadAndRender());
 $('member-search').addEventListener('input', renderMembers);
+$('cancel-search').addEventListener('input', renderCancellations);
+$('activity-search').addEventListener('input', renderActivity);
+$('open-scan').addEventListener('click', openScan);
+$('close-scan').addEventListener('click', closeScan);
+$('scan-form').addEventListener('submit', e => { e.preventDefault(); stopScan(); checkPass($('scan-code').value); });
+$('scan-again').addEventListener('click', () => { $('scan-result').replaceChildren(); $('scan-code').value = ''; startScan(); });
+setInterval(() => { if (currentView === 'borrowing') renderBorrowing(); if (currentView === 'reservations' || currentView === 'dashboard') render(); }, 60000);   // Overdue appears by itself
 $('dates-prev').addEventListener('click', () => { datesMonth--; if (datesMonth < 0) { datesMonth = 11; datesYear--; } renderDates(); });
 $('dates-next').addEventListener('click', () => { datesMonth++; if (datesMonth > 11) { datesMonth = 0; datesYear++; } renderDates(); });
 $('dates-open-month').addEventListener('click', () => {
@@ -369,7 +605,7 @@ async function start() {
       return;
     }
     $('page-content').classList.remove('hidden');
-    await loadAll(); renderEquipment(); renderDates(); renderMembers(); render();
+    await loadAll(); renderEquipment(); renderDates(); renderMembers(); renderCancellations(); renderBorrowing(); renderActivity(); render();
     subscribeLive();
   } catch (e) {
     console.error(e);
