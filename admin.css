@@ -280,3 +280,26 @@ tbody tr:hover { background: rgba(61,220,106,.06); }
 @media (max-width: 640px) { .borrow-stats { grid-template-columns: repeat(2, 1fr); padding: 0 14px 12px; } }
 
 .scan-open, .scan-act { background: linear-gradient(90deg, #2bb653, #4ddc7c); color: #03150a; border: 0; border-radius: 10px; font: inherit; font-weight: 700; cursor: pointer; min-height: 44px; padding: 10px 18px; }
+
+/* Reports */
+.rep-tools { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.rep-tools select { height: 44px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--line); background: rgba(9, 26, 17, .8); color: var(--text); font: inherit; }
+.reports-body { padding: 0 24px 24px; }
+.rep-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 20px; }
+.rep-cards div { padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: rgba(9, 26, 17, .5); }
+.rep-cards strong { display: block; font-size: 30px; line-height: 1.1; }
+.rep-cards small { display: block; margin-top: 4px; font-size: 10px; letter-spacing: .08em; color: var(--muted); }
+.rep-cards em { display: block; margin-top: 6px; font-style: normal; font-size: 12px; color: var(--muted); }
+.rep-block { margin: 0 0 24px; }
+.rep-block h3 { margin: 0 0 10px; font-size: 16px; font-weight: 600; }
+.rep-chart { display: flex; align-items: flex-start; gap: 10px; padding: 8px 4px 0; }
+.rep-col { flex: 1; display: flex; flex-direction: column; align-items: center; min-width: 0; }
+.rep-barwrap { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; width: 100%; height: 140px; border-bottom: 1px solid var(--line); }
+.rep-bar { width: 100%; max-width: 48px; border-radius: 6px 6px 0 0; background: linear-gradient(180deg, #4ddc7c, #2bb653); }
+.rep-val { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+.rep-lbl { margin-top: 6px; font-size: 11px; color: var(--muted); white-space: nowrap; }
+.rep-block .rep-chart + .members-note { margin-top: 10px; }
+.rep-meter { display: inline-block; width: 110px; height: 8px; border-radius: 4px; background: rgba(255, 255, 255, .08); vertical-align: middle; margin-right: 8px; overflow: hidden; }
+.rep-meter i { display: block; height: 100%; background: #3ddc6a; }
+.rep-list { margin: 0; padding-left: 18px; line-height: 1.8; font-size: 14px; }
+@media (max-width: 640px) { .reports-body { padding: 0 14px 18px; } .rep-cards { grid-template-columns: repeat(2, 1fr); } .rep-chart { gap: 5px; } }

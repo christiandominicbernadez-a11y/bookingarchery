@@ -556,3 +556,27 @@ input[type="date"] { color-scheme: dark; }
 .res-reserved, .res-picked-up { color: var(--neon); }
 .res-overdue { color: #ff7b6b; }
 .res-missed, .res-cancelled { color: var(--muted); }
+
+/* Availability colours: green / yellow / red / gray */
+.cal-day.open.limited::after { background: #f2c230; box-shadow: 0 0 8px #f2c230; }
+.cal-day.full { color: var(--ink); font-weight: 700; cursor: pointer; }
+.cal-day.full::after { content: 'Full'; width: auto; height: auto; margin: 0; left: 0; right: 0; bottom: 3px; border-radius: 0; background: none; box-shadow: none; text-align: center; font-size: 8px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: #ff6b5a; }
+.cal-day.full:hover { background: rgba(255, 107, 90, .14); }
+.cal-day.full.picked, .cal-day.full.picked:hover { background: #ff6b5a; color: #1a0502; }
+.cal-day.full.picked::after { color: #1a0502; background: none; }
+.cal-legend i { margin-left: 6px; }
+.cal-legend i:first-child { margin-left: 0; }
+.cal-legend .lg-green { background: var(--neon); }
+.cal-legend .lg-yellow { background: #f2c230; box-shadow: 0 0 8px #f2c230; }
+.cal-legend .lg-red { background: #ff6b5a; box-shadow: 0 0 8px #ff6b5a; }
+.cal-legend .lg-gray { background: #4d6456; box-shadow: none; }
+.slot-row { display: flex; gap: 8px; align-items: stretch; }
+.slot-row .slot-chip { flex: 1; min-width: 0; }
+.waitlist-button { flex: 0 0 auto; padding: 0 12px; border-radius: 12px; border: 1px solid var(--neon); background: transparent; color: var(--neon); font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+.waitlist-button.on { background: rgba(61, 220, 106, .14); }
+.notice-banner { margin: 0 0 18px; padding: 14px 16px; border-radius: 14px; border: 1px solid #f2c230; background: rgba(242, 194, 48, .1); }
+.notice-row { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; margin-bottom: 8px; }
+.notice-row p { margin: 0; flex: 1 1 240px; font-size: 14px; line-height: 1.5; }
+.notify-line { margin: 10px 0; font-size: 14px; color: var(--muted); }
+.notify-line.ok { color: var(--neon); }
+.notify-line.warn { color: #f2c230; }

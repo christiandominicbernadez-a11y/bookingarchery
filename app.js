@@ -28,11 +28,13 @@ const SLOT_LABELS = {
 };
 const slotLabel = slot => SLOT_LABELS[slot] || slot;
 const MEMBER_KEY = "csuArcheryMember";   // remembers who is signed in on THIS device only
-const REFRESH_MS = 30000;                // how often availability is refreshed while the page is open
+const REFRESH_MS = 10000;                // how often availability is refreshed while the page is open
 
 let BOWS = [];          // all bookable bows
 let BOOKED = [];        // taken slots from everyone: { bowId, date, timeSlot }
 let RESERVATIONS = [];  // the signed-in member's own reservations
+let WAITLIST = [];      // slots the member is waiting for
+let NOTES = [];         // unread "a slot opened" notices
 let OPEN_DATES = new Set();  // dates officers have opened for booking (YYYY-MM-DD)
 let activeFilter = "All";
 let selectedBowId = null;
@@ -81,6 +83,20 @@ async function loadMine() {
   RESERVATIONS = (data || []).map(fromRow);
 }
 
+async function loadWaitlist() {
+  const memberId = currentMember();
+  if (!memberId) { WAITLIST = []; return; }
+  const { data, error } = await sb.rpc("my_waitlist", { p_member_id: memberId });
+  WAITLIST = error ? [] : (data || []).map(w => ({ id: w.id, bowId: w.bow_id, bowName: w.bow_name, date: w.date, timeSlot: w.time_slot, status: w.status, position: w.position }));
+}
+
+async function loadNotes() {
+  const memberId = currentMember();
+  if (!memberId) { NOTES = []; return; }
+  const { data, error } = await sb.rpc("my_notifications", { p_member_id: memberId });
+  NOTES = error ? [] : (data || []);
+}
+
 async function loadOpenDates() {
   const { data, error } = await sb.from("open_dates").select("date");
   if (error) throw error;
@@ -88,11 +104,12 @@ async function loadOpenDates() {
 }
 
 async function refreshData() {
-  await Promise.all([loadBows(), loadBooked(), loadMine(), loadOpenDates()]);
+  await Promise.all([loadBows(), loadBooked(), loadMine(), loadOpenDates(), loadWaitlist(), loadNotes()]);
 }
 
 function renderAll() {
   renderDashboard();
+  renderWaitlist();
   renderEquipment();
   if (!byId("reservation-modal").classList.contains("hidden")) renderBookingUI();
 }
@@ -158,6 +175,14 @@ function iHaveBookingAt(date, timeSlot) {
   return RESERVATIONS.some(r => r.status === "Reserved" && r.date === date && r.timeSlot === timeSlot);
 }
 
+// Green = available (3+ slots free), yellow = limited (1-2), red = fully booked, gray = closed or over.
+function dayInfo(bowId, date) {
+  const bookable = TIME_SLOTS.filter(slot => !slotHasPassed(date, slot));
+  if (!bookable.length) return { kind: "over", free: 0 };
+  const free = bookable.filter(slot => bowIsAvailable(bowId, date, slot) && !iHaveBookingAt(date, slot)).length;
+  return { free, kind: free === 0 ? "full" : free <= 2 ? "limited" : "available" };
+}
+
 // Is at least one time slot still free on this date for the chosen bow (and for this student)?
 function dateHasFreeSlot(bowId, date) {
   return TIME_SLOTS.some(slot => bowIsAvailable(bowId, date, slot) && !slotHasPassed(date, slot) && !iHaveBookingAt(date, slot));
@@ -210,15 +235,15 @@ function renderCalendar() {
   for (let day = 1; day <= daysInMonth; day++) {
     const dateString = localDateString(new Date(viewYear, viewMonth, day));
     const isOpen = isOpenDate(dateString);
-    const hasRoom = isOpen && dateHasFreeSlot(selectedBowId, dateString);   // availability is worked out for the selected bow
-    const full = isOpen && !hasRoom;
-    const open = hasRoom;
+    const info = isOpen ? dayInfo(selectedBowId, dateString) : { kind: "closed" };   // worked out for the selected bow
+    const open = isOpen && info.kind !== "over";
+    const full = info.kind === "full";
     const button = document.createElement("button");
     button.type = "button";
     button.textContent = day;
-    button.className = "cal-day" + (open ? " open" : "") + (full ? " full" : "") + (dateString === todayString ? " today" : "") + (dateString === picked ? " picked" : "");
+    button.className = "cal-day" + (open ? " open" : "") + (info.kind === "limited" ? " limited" : "") + (full ? " full" : "") + (dateString === todayString ? " today" : "") + (dateString === picked ? " picked" : "");
     button.disabled = !open;
-    button.setAttribute("aria-label", `${formatFriendlyDate(dateString)}${open ? ", open for booking" : full ? ", fully booked for this bow" : ", closed"}`);
+    button.setAttribute("aria-label", `${formatFriendlyDate(dateString)}${!open ? ", closed" : full ? ", fully booked for this bow, you can join the waiting list" : info.kind === "limited" ? ", limited slots left" : ", available"}`);
     if (open) button.addEventListener("click", () => pickDate(dateString));
     grid.appendChild(button);
   }
@@ -275,7 +300,21 @@ function renderSlots() {
       showMessage("reservation-message", "");
       renderSlots();
     });
-    list.appendChild(chip);
+    const takenByOthers = !free && !mine && !slotHasPassed(date, slot);
+    if (takenByOthers) {
+      const row = document.createElement("div");
+      row.className = "slot-row";
+      const entry = WAITLIST.find(w => w.bowId === Number(selectedBowId) && w.date === date && w.timeSlot === slot);
+      const wl = document.createElement("button");
+      wl.type = "button";
+      wl.className = "waitlist-button" + (entry ? " on" : "");
+      wl.textContent = entry ? `On the list · #${entry.position}` : "Join waiting list";
+      wl.addEventListener("click", () => entry ? leaveWaitlist(entry.id) : joinWaitlist(date, slot));
+      row.append(chip, wl);
+      list.appendChild(row);
+    } else {
+      list.appendChild(chip);
+    }
   });
 
   if (picked && !list.querySelector(".slot-chip.picked")) byId("time-slot").value = "";
@@ -283,6 +322,138 @@ function renderSlots() {
     ? "Pick a time to continue."
     : "No time slots are left on this date for this bow. Choose another date or bow.";
   summary.classList.toggle("sold-out", !freeCount);
+}
+
+// ---------- Waiting list + notifications ----------
+
+async function joinWaitlist(date, slot) {
+  try {
+    const { data: r, error } = await sb.rpc("join_waitlist", { p_member_id: currentMember(), p_bow_id: selectedBowId, p_date: date, p_slot: slot });
+    if (error) throw error;
+    const text = {
+      slot_free: "That time just opened up. Pick it from the list and book it now.",
+      same_slot: "You already have a bow booked for that time.",
+      too_many: "You can be on up to 5 waiting lists at once. Leave one first.",
+      already_listed: "You are already on the waiting list for this time.",
+      closed_date: "This date is no longer open for booking.",
+      not_member: "This ID is not on the CSU-AC member access list."
+    }[r.code];
+    if (!r.ok) { showMessage("reservation-message", text || "Could not join the waiting list.", "error"); if (r.code === "slot_free") await loadBooked(); }
+    else showMessage("reservation-message", `You are #${r.position} in line. If someone cancels, we will tell you. It is not guaranteed: whoever books first gets the slot.${notifyHint()}`, "success");
+    await Promise.all([loadWaitlist(), loadBooked()]);
+    renderAll();
+  } catch (err) { console.error(err); showMessage("reservation-message", OFFLINE_TEXT, "error"); }
+}
+
+async function leaveWaitlist(id) {
+  try {
+    await sb.rpc("leave_waitlist", { p_member_id: currentMember(), p_id: id });
+    await loadWaitlist();
+    renderAll();
+  } catch (err) { console.error(err); alert(OFFLINE_TEXT); }
+}
+
+const IN_APP_BROWSER = /FBAN|FBAV|FB_IAB|Messenger|Instagram|TikTok|Line\/|; wv\)/i.test(navigator.userAgent);
+const PUSH_SUPPORTED = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+let PUSH_ACTIVE = false;
+
+function notifyHint() {
+  if (IN_APP_BROWSER) return " Open this page in Chrome to get alerts.";
+  if (!("Notification" in window)) return "";
+  return Notification.permission === "granted" ? "" : " Turn on notifications below the waiting list so you get the alert.";
+}
+
+function b64ToBytes(b64) {
+  const pad = "=".repeat((4 - b64.length % 4) % 4);
+  const raw = atob((b64 + pad).replace(/-/g, "+").replace(/_/g, "/"));
+  return Uint8Array.from(raw, c => c.charCodeAt(0));
+}
+
+// Subscribe this browser for push alerts (works even when the site is closed, once the optional setup is done).
+async function ensurePush(askPermission) {
+  if (!PUSH_SUPPORTED || !window.VAPID_PUBLIC_KEY || !currentMember()) return false;
+  if (Notification.permission === "default" && askPermission) await Notification.requestPermission();
+  if (Notification.permission !== "granted") return false;
+  try {
+    const reg = await navigator.serviceWorker.register("sw.js");
+    await navigator.serviceWorker.ready;
+    const sub = (await reg.pushManager.getSubscription()) || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(window.VAPID_PUBLIC_KEY) });
+    const { data } = await sb.rpc("save_push_subscription", { p_member_id: currentMember(), p_sub: sub.toJSON() });
+    PUSH_ACTIVE = !!(data && data.ok);
+  } catch (err) { console.error(err); PUSH_ACTIVE = false; }
+  return PUSH_ACTIVE;
+}
+
+async function turnOnNotifications() {
+  if (!("Notification" in window)) return;
+  if (Notification.permission === "default") await Notification.requestPermission();
+  await ensurePush(false);
+  renderWaitlist();
+}
+
+function renderNotifyBox() {
+  const box = byId("notify-box"); if (!box) return;
+  box.replaceChildren();
+  const line = (text, cls) => { const p = document.createElement("p"); p.className = "notify-line " + (cls || ""); p.textContent = text; box.appendChild(p); return p; };
+  if (IN_APP_BROWSER) return void line("Open this page in Chrome (not inside Messenger or Facebook) to get slot alerts.", "warn");
+  if (!("Notification" in window)) return void line("This browser cannot show notifications. Keep this page open to see alerts here.", "warn");
+  if (Notification.permission === "granted") return void line(PUSH_ACTIVE ? "✓ Notifications are on. We will alert you even when the site is closed." : "✓ Notifications are on. Alerts show while this page is open.", "ok");
+  if (Notification.permission === "denied") return void line("Notifications are blocked for this site. Turn them on in your browser's site settings to get alerts.", "warn");
+  line("Turn on notifications so we can tell you the moment a slot opens up.");
+  const b = document.createElement("button"); b.type = "button"; b.className = "pass-button"; b.textContent = "Turn on notifications";
+  b.addEventListener("click", turnOnNotifications); box.appendChild(b);
+}
+
+const SHOWN_NOTES = new Set();
+function renderWaitlist() {
+  const section = byId("waitlist-section"); if (!section) return;
+  section.classList.toggle("hidden", !WAITLIST.length);
+  const list = byId("my-waitlist"); list.replaceChildren();
+  WAITLIST.forEach(w => {
+    const card = document.createElement("article"); card.className = "reservation-card";
+    const t = document.createElement("strong"); t.textContent = w.bowName || "Bow";
+    const d = document.createElement("p"); d.textContent = shortDate(w.date);
+    const sl = document.createElement("p"); sl.textContent = slotLabel(w.timeSlot);
+    const st = document.createElement("p"); st.className = "res-state res-reserved";
+    st.textContent = w.status === "Notified" ? "Slot may be open: book now!" : `#${w.position} in line`;
+    const leave = document.createElement("button"); leave.type = "button"; leave.textContent = "Leave list";
+    leave.addEventListener("click", () => leaveWaitlist(w.id));
+    card.append(t, d, sl, st, leave); list.appendChild(card);
+  });
+  if (WAITLIST.length) renderNotifyBox();
+
+  // "A slot opened" alert banner
+  const banner = byId("notice-banner"); banner.replaceChildren();
+  banner.classList.toggle("hidden", !NOTES.length);
+  NOTES.slice(0, 3).forEach(n => {
+    const row = document.createElement("div"); row.className = "notice-row";
+    const msg = document.createElement("p"); msg.textContent = n.body;
+    const go = document.createElement("button"); go.type = "button"; go.className = "pass-button"; go.textContent = "Book it now";
+    go.addEventListener("click", () => bookFromNote(n));
+    row.append(msg, go); banner.appendChild(row);
+    // while the page is open and push is not handling it, show a browser notification too
+    if (!SHOWN_NOTES.has(n.id)) {
+      SHOWN_NOTES.add(n.id);
+      if (!PUSH_ACTIVE && "Notification" in window && Notification.permission === "granted") { try { new Notification(n.title, { body: n.body, icon: "assets/CSU_-_AC_Emblem.png" }); } catch {} }
+    }
+  });
+  if (NOTES.length) {
+    const dismiss = document.createElement("button"); dismiss.type = "button"; dismiss.className = "text-button"; dismiss.textContent = "Dismiss";
+    dismiss.addEventListener("click", async () => { await sb.rpc("mark_notifications_read", { p_member_id: currentMember() }); NOTES = []; renderWaitlist(); });
+    banner.appendChild(dismiss);
+  }
+}
+
+async function bookFromNote(n) {
+  const d = n.data || {};
+  await sb.rpc("mark_notifications_read", { p_member_id: currentMember() });
+  NOTES = [];
+  await Promise.all([loadBooked(), loadWaitlist()]);
+  showPage("equipment");
+  openReservation(d.bow_id);
+  pickDate(d.date);
+  if (d.slot && bowIsAvailable(d.bow_id, d.date, d.slot)) { byId("time-slot").value = d.slot; renderSlots(); }
+  renderWaitlist();
 }
 
 function pickDate(dateString) {
@@ -356,6 +527,7 @@ async function finishSignIn(memberId, fullName) {
   showMessage("login-message", "", "");
   await refreshData();
   byId("welcome-id").textContent = MY_NAME || memberId;
+  ensurePush(false);
   backToLogin();
   showScreen("app-screen");
   showPage("dashboard");

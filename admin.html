@@ -18,6 +18,7 @@
       <button class="side-link" data-view="equipment"><span>⌁</span> Equipment</button>
       <button class="side-link" data-view="dates"><span>◫</span> Open Dates</button>
       <button class="side-link" data-view="cancels"><span>⊘</span> Cancellations</button>
+      <button class="side-link" data-view="reports"><span>▤</span> Reports</button>
       <button class="side-link" data-view="members"><span>♙</span> Members</button>
       <button class="side-link" data-view="activity"><span>☰</span> Activity log</button>
     </nav>
@@ -75,6 +76,9 @@
         <p class="members-note">Today's bookings, plus any bow that is still out. A bow counts as <strong>Overdue</strong> when it is not returned 30 minutes after its time slot ends.</p>
         <div class="table-scroll"><table class="members-table"><thead><tr><th>WHEN</th><th>STUDENT</th><th>BOW</th><th>STATUS</th><th>ACTION</th></tr></thead><tbody id="borrow-rows"></tbody></table></div>
         <p id="borrow-empty" class="members-note hidden">Nothing to hand out or collect right now.</p></section>
+      <section class="secondary-panel hidden" id="reports-panel"><div class="panel-heading"><div><span class="panel-icon">▤</span><h2>Reports</h2></div>
+        <div class="rep-tools"><select id="rep-period" aria-label="Report period"><option value="7">Last 7 days</option><option value="30" selected>Last 30 days</option><option value="90">Last 90 days</option><option value="all">All time</option></select><button class="scan-open" id="rep-csv" type="button">Download CSV</button></div></div>
+        <div id="reports-body" class="reports-body"></div></section>
       <section class="secondary-panel hidden" id="activity-panel"><div class="panel-heading"><div><span class="panel-icon">☰</span><h2>Officer activity log</h2></div><span id="activity-summary"></span></div>
         <p class="members-note">Every officer action is recorded automatically by the database: who did it and when. Entries cannot be edited or deleted.</p>
         <div class="members-tools"><input id="activity-search" type="search" placeholder="Search an officer email or action" autocomplete="off"></div>

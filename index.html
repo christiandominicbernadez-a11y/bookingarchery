@@ -104,11 +104,21 @@
           </article>
         </section>
 
+        <div id="notice-banner" class="notice-banner hidden"></div>
         <section class="section-heading">
           <div><p class="eyebrow">YOUR ACTIVITY</p><h2>My reservations</h2></div>
           <button class="text-button" data-page="equipment">Book equipment →</button>
         </section>
         <div id="my-reservations" class="reservation-list"></div>
+
+        <div id="waitlist-section" class="hidden">
+          <section class="section-heading">
+            <div><p class="eyebrow">WAITING LIST</p><h2>Slots you are waiting for</h2></div>
+          </section>
+          <p class="muted">If someone cancels, the first person in line is told. It is not guaranteed: whoever books first gets the slot.</p>
+          <div id="notify-box"></div>
+          <div id="my-waitlist" class="reservation-list"></div>
+        </div>
       </section>
 
       <section id="equipment-page" class="page hidden">
@@ -155,7 +165,7 @@
               <button type="button" id="cal-next" aria-label="Next month">›</button>
             </div>
             <div class="cal-grid" id="cal-grid"></div>
-            <p class="cal-legend"><i></i>Open for booking <span>· Dates without a dot are closed or full for this bow</span></p>
+            <p class="cal-legend"><i class="lg-green"></i>Available <i class="lg-yellow"></i>Limited <i class="lg-red"></i>Fully booked <i class="lg-gray"></i>Closed</p>
           </div>
           <div class="slot-panel">
             <h3 id="slot-heading">Available time slots</h3>

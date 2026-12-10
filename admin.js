@@ -8,7 +8,8 @@ const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(
 let ALL = [];     // every reservation
 let BOWS = [];    // every bow
 let MEMBER_TOTAL = 0;
-let LOG = [];           // officer activity log, newest first
+let LOG = [];
+let WAIT = [];          // students currently on a waiting list           // officer activity log, newest first
 let MEMBERS = [];       // every authorized student: { member_id, cooldown_reset_at }
 const nameOf = id => { const m = MEMBERS.find(x => x.member_id === id); return (m && m.full_name) || ''; };
 const WEEKLY_LIMIT = 2; // keep in sync with 5-weekly-limit.sql
@@ -46,13 +47,26 @@ function toast(text) {
 }
 function failed(error, what) { console.error(error); alert(`${what} did not work. ${error && error.message ? error.message : 'Check your internet connection and try again.'}`); }
 
+// The database hands back at most 1000 rows per request, so read the reservations in pages.
+async function fetchAllReservations() {
+  const out = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await sb.from('reservations').select('*').order('date', { ascending: true }).order('id', { ascending: true }).range(from, from + 999);
+    if (error) return { data: null, error };
+    out.push(...data);
+    if (data.length < 1000) break;
+  }
+  return { data: out, error: null };
+}
+
 async function loadAll() {
-  const [res, bows, members, od, log] = await Promise.all([
-    sb.from('reservations').select('*').order('date', { ascending: true }),
+  const [res, bows, members, od, log, wl] = await Promise.all([
+    fetchAllReservations(),
     sb.from('bows').select('*').order('id'),
     sb.from('members').select('member_id, cooldown_reset_at, full_name').order('member_id'),
     sb.from('open_dates').select('date'),
-    sb.from('activity_log').select('*').order('at', { ascending: false }).limit(500)
+    sb.from('activity_log').select('*').order('at', { ascending: false }).limit(500),
+    sb.from('waitlist').select('*')
   ]);
   if (res.error) throw res.error;
   if (bows.error) throw bows.error;
@@ -63,10 +77,11 @@ async function loadAll() {
   if (members.error) throw members.error;
   MEMBERS = members.data || [];
   MEMBER_TOTAL = MEMBERS.length;
+  WAIT = wl.error ? [] : (wl.data || []).filter(w => w.status === 'Waiting' || w.status === 'Notified');
   LOG = log.error ? [] : (log.data || []);   // the log is optional until 8-activity-log-and-borrowing.sql is run
 }
 async function reloadAndRender() {
-  try { await loadAll(); renderEquipment(); renderDates(); renderMembers(); renderCancellations(); renderBorrowing(); renderActivity(); render(); } catch (e) { console.error(e); setLive('offline'); }
+  try { await loadAll(); renderEquipment(); renderDates(); renderMembers(); renderCancellations(); renderBorrowing(); renderActivity(); if (currentView === 'reports') renderReports(); render(); } catch (e) { console.error(e); setLive('offline'); }
 }
 
 function render() {
@@ -320,6 +335,87 @@ function renderActivity() {
   });
 }
 
+
+// ---------- Reports ----------
+
+const SLOTS_PER_DAY = 5;
+const dayStr = d => ymd(d.getFullYear(), d.getMonth(), d.getDate());
+function renderReports() {
+  const box = $('reports-body'); if (!box) return;
+  const days = $('rep-period').value === 'all' ? null : Number($('rep-period').value);
+  const todayStr = today(), end = days ? todayStr : '9999-12-31', start = days ? addDays(todayStr, -(days - 1)) : '0000-00-00';
+  const inPeriod = ALL.filter(x => x.date >= start && x.date <= end);
+  const booked = inPeriod.filter(x => x.status !== 'Cancelled');
+  const cancelled = inPeriod.filter(x => x.status === 'Cancelled');
+  const active = new Set(booked.map(x => x.memberId)).size;
+  const serviceDays = new Set([...OPEN, ...booked.map(x => x.date)].filter(d => d >= start && d <= end));
+  const capacity = serviceDays.size * BOWS.length * SLOTS_PER_DAY;
+  const util = capacity ? Math.round(booked.length / capacity * 100) : 0;
+  const state = st => inPeriod.filter(x => reservationState(x) === st).length;
+  const cards = [
+    [inPeriod.length, 'RESERVATIONS', `${ALL.length} all time`],
+    [booked.length, 'ACTUAL BOOKINGS', 'not cancelled'],
+    [active, 'ACTIVE MEMBERS', 'booked in this period'],
+    [cancelled.length, 'CANCELLED', inPeriod.length ? `${Math.round(cancelled.length / inPeriod.length * 100)}% of reservations` : '—'],
+    [util + '%', 'EQUIPMENT UTILIZATION', `${booked.length} of ${capacity} slots`],
+    [state('Returned') + state('Picked up'), 'BORROWED', `${state('Returned')} returned · ${state('Overdue')} overdue · ${state('Missed')} missed`]
+  ];
+  box.replaceChildren();
+  const grid = document.createElement('div'); grid.className = 'rep-cards';
+  cards.forEach(([n, l, sub]) => { const d = document.createElement('div'); d.innerHTML = '<strong></strong><small></small><em></em>'; d.children[0].textContent = n; d.children[1].textContent = l; d.children[2].textContent = sub; grid.appendChild(d); });
+  box.appendChild(grid);
+
+  const bars = (title, items, note) => {
+    const sec = document.createElement('section'); sec.className = 'rep-block';
+    const h = document.createElement('h3'); h.textContent = title; sec.appendChild(h);
+    const max = Math.max(1, ...items.map(i => i.value));
+    const chart = document.createElement('div'); chart.className = 'rep-chart';
+    items.forEach(i => { const c = document.createElement('div'); c.className = 'rep-col'; c.innerHTML = '<div class="rep-barwrap"><span class="rep-val"></span><div class="rep-bar"></div></div><span class="rep-lbl"></span>'; c.querySelector('.rep-val').textContent = i.value; c.querySelector('.rep-bar').style.height = Math.max(i.value ? 4 : 0, Math.round(i.value / max * 110)) + 'px'; c.querySelector('.rep-lbl').textContent = i.label; chart.appendChild(c); });
+    sec.appendChild(chart); if (note) { const p = document.createElement('p'); p.className = 'members-note'; p.textContent = note; sec.appendChild(p); }
+    box.appendChild(sec);
+  };
+  const real = ALL.filter(x => x.status !== 'Cancelled');
+  // weekly usage: last 8 weeks (Monday to Sunday)
+  const thisMon = weekStartOf(todayStr), weeks = [];
+  for (let i = 7; i >= 0; i--) { const ws = addDays(thisMon, -7 * i); weeks.push({ label: shortDay(ws), value: real.filter(x => x.date >= ws && x.date < addDays(ws, 7)).length }); }
+  bars('Weekly usage (last 8 weeks)', weeks, 'Bookings per week, by the booked date. The label is the Monday of each week.');
+  // monthly usage: last 6 months
+  const [ey, em] = todayStr.split('-').map(Number), months = [];
+  for (let i = 5; i >= 0; i--) { const dt = new Date(ey, em - 1 - i, 1), key = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`; months.push({ label: dt.toLocaleDateString('en-PH', { month: 'short' }), value: real.filter(x => x.date.startsWith(key)).length }); }
+  bars('Monthly usage (last 6 months)', months);
+
+  // most borrowed + utilization per bow
+  const per = BOWS.map(b => { const n = booked.filter(x => x.bowId === b.id).length; return { name: b.name, n, pct: serviceDays.size ? Math.round(n / (serviceDays.size * SLOTS_PER_DAY) * 100) : 0 }; }).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name));
+  const sec = document.createElement('section'); sec.className = 'rep-block';
+  sec.innerHTML = '<h3>Most borrowed bows and utilization</h3>';
+  const tbl = document.createElement('div'); tbl.className = 'table-scroll'; tbl.innerHTML = '<table class="members-table"><thead><tr><th>#</th><th>BOW</th><th>BOOKINGS</th><th>UTILIZATION</th></tr></thead><tbody></tbody></table>';
+  const tb = tbl.querySelector('tbody'), top = Math.max(1, ...per.map(p => p.n));
+  per.forEach((p, i) => { const tr = document.createElement('tr'); [i + 1, p.name, p.n].forEach(v => { const td = document.createElement('td'); td.textContent = v; tr.appendChild(td); });
+    const td = document.createElement('td'); td.innerHTML = '<div class="rep-meter"><i></i></div><span></span>'; td.querySelector('i').style.width = Math.round(p.n / top * 100) + '%'; td.querySelector('span').textContent = p.pct + '%'; tr.appendChild(td); tb.appendChild(tr); });
+  sec.appendChild(tbl);
+  const n = document.createElement('p'); n.className = 'members-note'; n.textContent = 'Utilization = booked time slots ÷ available time slots (5 per bow per day) on days that were open for booking or had bookings.'; sec.appendChild(n);
+  box.appendChild(sec);
+
+  // waiting list right now
+  const wsec = document.createElement('section'); wsec.className = 'rep-block';
+  wsec.innerHTML = '<h3>Waiting list right now</h3>';
+  const groups = new Map(); WAIT.forEach(w => { const k = `${w.bow_name}|${w.date}|${w.time_slot}`; groups.set(k, (groups.get(k) || 0) + 1); });
+  if (!groups.size) { const p = document.createElement('p'); p.className = 'members-note'; p.textContent = 'Nobody is waiting for a slot.'; wsec.appendChild(p); }
+  else { const ul = document.createElement('ul'); ul.className = 'rep-list'; [...groups.entries()].sort().forEach(([k, c]) => { const [b, d, sl] = k.split('|'); const li = document.createElement('li'); li.textContent = `${b} · ${d} · ${slotLabel(sl)}: ${c} student${c === 1 ? '' : 's'} waiting`; ul.appendChild(li); }); wsec.appendChild(ul); }
+  box.appendChild(wsec);
+}
+
+function downloadCsv() {
+  const q = v => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`;
+  const head = ['Reference', 'Student ID', 'Name', 'Bow', 'Type', 'Date', 'Time slot', 'Status', 'Picked up at', 'Returned at', 'Cancelled by', 'Credit restored', 'Booked at'];
+  const rows = ALL.slice().sort((a, b) => a.date.localeCompare(b.date) || String(a.timeSlot).localeCompare(String(b.timeSlot))).map(x => [
+    ref(x), x.memberId, nameOf(x.memberId), x.bowName, x.bowType, x.date, slotLabel(x.timeSlot), reservationState(x), x.pickedUpAt || '', x.returnedAt || '', x.cancelledBy || '',
+    x.status === 'Cancelled' ? (x.creditRestored === true ? 'Yes' : x.creditRestored === false ? 'No' : '') : '', x.createdAt || '']);
+  const csv = '﻿' + [head, ...rows].map(r => r.map(q).join(',')).join('\r\n');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  a.download = `csuac-reservations-${today()}.csv`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
 // ---------- Cancellation history ----------
 
 const stamp = iso => iso ? new Date(iso).toLocaleString('en-PH', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'Not recorded';
@@ -418,18 +514,19 @@ function renderMembers() {
 function show(view) {
   currentView = view;
   document.querySelectorAll('.side-link').forEach(b => b.classList.toggle('active', b.dataset.view === view));
-  $('table-title').textContent = view === 'dashboard' ? 'Recent Reservations' : view === 'reservations' ? 'All Reservations' : view === 'equipment' ? 'Equipment Overview' : view === 'dates' ? 'Open Dates' : view === 'cancels' ? 'Cancellation History' : view === 'borrowing' ? 'Borrowing' : view === 'activity' ? 'Activity Log' : 'Member Access';
+  $('table-title').textContent = view === 'dashboard' ? 'Recent Reservations' : view === 'reservations' ? 'All Reservations' : view === 'equipment' ? 'Equipment Overview' : view === 'dates' ? 'Open Dates' : view === 'cancels' ? 'Cancellation History' : view === 'borrowing' ? 'Borrowing' : view === 'activity' ? 'Activity Log' : view === 'reports' ? 'Reports' : 'Member Access';
   const tableView = view === 'dashboard' || view === 'reservations';
   document.querySelector('.table-panel').classList.toggle('hidden', !tableView);
   document.querySelector('.toolbar').classList.toggle('hidden', !tableView);
-  $('equipment-panel').classList.toggle('hidden', view !== 'equipment'); $('members-panel').classList.toggle('hidden', view !== 'members'); $('dates-panel').classList.toggle('hidden', view !== 'dates'); $('cancels-panel').classList.toggle('hidden', view !== 'cancels'); $('borrowing-panel').classList.toggle('hidden', view !== 'borrowing'); $('activity-panel').classList.toggle('hidden', view !== 'activity');
-  $('welcome-title').innerHTML = view === 'equipment' ? 'Club <em>equipment.</em>' : view === 'members' ? 'Member <em>access.</em>' : view === 'dates' ? 'Open <em>dates.</em>' : view === 'cancels' ? 'Cancellation <em>history.</em>' : view === 'borrowing' ? 'Borrowing <em>tracker.</em>' : view === 'activity' ? 'Officer <em>activity.</em>' : 'All <em>reservations.</em>';
+  $('equipment-panel').classList.toggle('hidden', view !== 'equipment'); $('members-panel').classList.toggle('hidden', view !== 'members'); $('dates-panel').classList.toggle('hidden', view !== 'dates'); $('cancels-panel').classList.toggle('hidden', view !== 'cancels'); $('borrowing-panel').classList.toggle('hidden', view !== 'borrowing'); $('activity-panel').classList.toggle('hidden', view !== 'activity'); $('reports-panel').classList.toggle('hidden', view !== 'reports');
+  $('welcome-title').innerHTML = view === 'equipment' ? 'Club <em>equipment.</em>' : view === 'members' ? 'Member <em>access.</em>' : view === 'dates' ? 'Open <em>dates.</em>' : view === 'cancels' ? 'Cancellation <em>history.</em>' : view === 'borrowing' ? 'Borrowing <em>tracker.</em>' : view === 'activity' ? 'Officer <em>activity.</em>' : view === 'reports' ? 'Club <em>reports.</em>' : 'All <em>reservations.</em>';
   if (view === 'equipment') renderEquipment();
   if (view === 'dates') renderDates();
   if (view === 'members') renderMembers();
   if (view === 'cancels') renderCancellations();
   if (view === 'borrowing') renderBorrowing();
   if (view === 'activity') renderActivity();
+  if (view === 'reports') renderReports();
   render();
 }
 
@@ -537,6 +634,8 @@ $('refresh').addEventListener('click', () => reloadAndRender());
 $('member-search').addEventListener('input', renderMembers);
 $('cancel-search').addEventListener('input', renderCancellations);
 $('activity-search').addEventListener('input', renderActivity);
+$('rep-period').addEventListener('change', renderReports);
+$('rep-csv').addEventListener('click', downloadCsv);
 $('open-scan').addEventListener('click', openScan);
 $('close-scan').addEventListener('click', closeScan);
 $('scan-form').addEventListener('submit', e => { e.preventDefault(); stopScan(); checkPass($('scan-code').value); });

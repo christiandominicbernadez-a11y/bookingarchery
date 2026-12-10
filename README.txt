@@ -12,7 +12,7 @@ Files in this folder (this is what goes on GitHub / Vercel):
 
 SETUP (once)
  1. Create a free project at supabase.com.
- 2. In Supabase > SQL Editor, run 1-setup.sql, then 4-open-dates.sql, then 5-weekly-limit.sql, then 6-cancellation-history.sql, then 7-member-names.sql, then 8-activity-log-and-borrowing.sql (from the separate supabase-sql folder).
+ 2. In Supabase > SQL Editor, run 1-setup.sql, then 4-open-dates.sql, then 5-weekly-limit.sql, then 6-cancellation-history.sql, then 7-member-names.sql, then 8-activity-log-and-borrowing.sql, then 9-waitlist-and-notifications.sql (from the separate supabase-sql folder).
  3. In Supabase > Authentication > Users, create one account per officer (tick "Auto Confirm User").
     Then edit and run 2-add-officers.sql with those same emails.
  4. In Supabase > Authentication > Sign In / Providers (or Settings), turn OFF "Allow new users to sign up".
@@ -61,6 +61,16 @@ OFFICER ACTIVITY LOG
  - Activity log page: who cancelled a booking, reset a weekly limit, changed a name, opened or closed
    a date, added/edited/removed equipment, picked up / returned a bow. Recorded by the database,
    so entries cannot be skipped, edited or deleted.
+
+CALENDAR COLOURS, WAITING LIST, REPORTS
+ - Calendar for the chosen bow: green = available (3+ slots free), yellow = limited (1-2 left),
+   red = fully booked, gray = closed. It refreshes by itself every 10 seconds.
+ - A fully booked slot has "Join waiting list". When someone cancels, the first eligible student is told
+   (not guaranteed: whoever books first gets it). After 30 minutes without action, the next student is told.
+ - Alerts show in the site and as browser notifications. For phone alerts when the site is closed, follow
+   supabase-edge/SETUP-PUSH.txt (optional).
+ - Officers: Reports page (totals, active members, cancellations, weekly/monthly usage, most borrowed bows,
+   utilization %, waiting list) and Download CSV.
 
 SECURITY NOTES
  - The anon key in config.js is meant to be public. Never use the service_role key.
