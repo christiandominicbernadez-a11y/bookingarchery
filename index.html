@@ -5,6 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>CSU Archery Club | Equipment Reservations</title>
   <link rel="stylesheet" href="style.css">
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#061a0f">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="CSUAC">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <link rel="icon" type="image/png" href="assets/icon-192.png">
 </head>
 <body>
   <!-- Login screen -->
@@ -96,11 +104,17 @@
       <nav class="nav-links">
         <button class="nav-link active" data-page="dashboard">Dashboard</button>
         <button class="nav-link" data-page="equipment">Equipment</button>
+        <button class="nav-link" data-page="merch">Merch</button>
         <button class="nav-link" id="sign-out">⇥ &nbsp; Sign out</button>
       </nav>
     </header>
 
     <main class="main-content">
+      <div id="install-bar" class="install-bar hidden">
+        <span id="install-text">Install the CSUAC app on your phone for quick access to your reservation pass.</span>
+        <button id="install-app" class="button button-gold" type="button">Install app</button>
+        <button id="install-dismiss" class="install-dismiss" type="button" aria-label="Hide">×</button>
+      </div>
       <section id="dashboard-page" class="page">
         <section class="hero">
           <div class="hero-copy">
@@ -149,6 +163,14 @@
           <div id="notify-box"></div>
           <div id="my-waitlist" class="reservation-list"></div>
         </div>
+      </section>
+
+      <section id="merch-page" class="page hidden">
+        <div class="equipment-heading">
+          <div><h1>Club <em>merch.</em></h1><p>Tap an item to order it through the club's Facebook page.</p></div>
+        </div>
+        <div id="merch-grid" class="merch-grid"></div>
+        <p id="merch-empty" class="merch-empty hidden">No merch is available at the moment.</p>
       </section>
 
       <section id="equipment-page" class="page hidden">

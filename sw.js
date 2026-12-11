@@ -1,6 +1,28 @@
 // Service worker: shows phone notifications when a waiting-list slot opens, even if the site is closed.
-self.addEventListener("install", () => self.skipWaiting());
-self.addEventListener("activate", event => event.waitUntil(self.clients.claim()));
+// Cache of the site files, so the app opens even with a weak connection.
+// Network first: when online you always get the newest version; the cache is only a fallback.
+const CACHE = "csuac-shell-v1";
+const SHELL = ["index.html", "style.css", "app.js", "config.js", "manifest.webmanifest", "assets/icon-192.png", "assets/CSU_-_AC_Emblem.png"];
+
+self.addEventListener("install", event => {
+  event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(SHELL)).catch(() => {}).then(() => self.skipWaiting()));
+});
+self.addEventListener("activate", event => {
+  event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+});
+
+self.addEventListener("fetch", event => {
+  const req = event.request;
+  const url = new URL(req.url);
+  // Only our own site files. Database calls (Supabase) and everything else always go straight to the network.
+  if (req.method !== "GET" || url.origin !== self.location.origin || url.pathname.endsWith("/sw.js")) return;
+  event.respondWith(
+    fetch(req).then(res => {
+      if (res && res.ok && res.type === "basic") { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)).catch(() => {}); }
+      return res;
+    }).catch(() => caches.match(req).then(hit => hit || (req.mode === "navigate" ? caches.match("index.html") : Response.error())))
+  );
+});
 
 self.addEventListener("push", event => {
   let data = {};

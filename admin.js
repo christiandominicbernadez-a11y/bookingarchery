@@ -59,14 +59,17 @@ async function fetchAllReservations() {
   return { data: out, error: null };
 }
 
+let MERCH = [], MERCH_MISSING = false;
+
 async function loadAll() {
-  const [res, bows, members, od, log, wl] = await Promise.all([
+  const [res, bows, members, od, log, wl, mer] = await Promise.all([
     fetchAllReservations(),
     sb.from('bows').select('*').order('id'),
     sb.from('members').select('member_id, cooldown_reset_at, full_name, pw_set_at, locked_until').order('member_id'),
     sb.from('open_dates').select('date'),
     sb.from('activity_log').select('*').order('at', { ascending: false }).limit(500),
-    sb.from('waitlist').select('*')
+    sb.from('waitlist').select('*'),
+    sb.from('merch_items').select('*').order('created_at', { ascending: false })
   ]);
   if (res.error) throw res.error;
   if (bows.error) throw bows.error;
@@ -77,11 +80,13 @@ async function loadAll() {
   if (members.error) throw members.error;
   MEMBERS = members.data || [];
   MEMBER_TOTAL = MEMBERS.length;
+  MERCH = mer.error ? [] : (mer.data || []);
+  MERCH_MISSING = !!mer.error;   // merch is optional until 11-merch.sql is run
   WAIT = wl.error ? [] : (wl.data || []).filter(w => w.status === 'Waiting' || w.status === 'Notified');
   LOG = log.error ? [] : (log.data || []);   // the log is optional until 8-activity-log-and-borrowing.sql is run
 }
 async function reloadAndRender() {
-  try { await loadAll(); renderEquipment(); renderDates(); renderMembers(); renderCancellations(); renderBorrowing(); renderActivity(); if (currentView === 'reports') renderReports(); render(); } catch (e) { console.error(e); setLive('offline'); }
+  try { await loadAll(); renderEquipment(); renderMerchAdmin(); renderDates(); renderMembers(); renderCancellations(); renderBorrowing(); renderActivity(); if (currentView === 'reports') renderReports(); render(); } catch (e) { console.error(e); setLive('offline'); }
 }
 
 function render() {
@@ -147,6 +152,122 @@ function renderEquipment() {
   });
 }
 
+
+
+// ---------- Merch ----------
+let MERCH_EDIT = null;          // the item being edited, or null when adding
+const MERCH_MAX_SIDE = 800;     // photos are shrunk to this many pixels before upload
+
+const merchUrl = path => sb.storage.from('merch').getPublicUrl(path).data.publicUrl;
+const merchPriceText = p => (p === null || p === undefined || p === '') ? 'No price' : '₱' + Number(p).toLocaleString('en-PH', { maximumFractionDigits: 2 });
+
+// Shrinks a photo in the browser so phone pictures (5 MB+) upload as small files.
+async function shrinkImage(file) {
+  if (!/^image\/(jpeg|png|webp)$/.test(file.type)) throw new Error('Please choose a JPG, PNG or WebP photo.');
+  const bitmap = await createImageBitmap(file);
+  const scale = Math.min(1, MERCH_MAX_SIDE / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+  canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.85));
+  if (!blob) throw new Error('That photo could not be read.');
+  if (blob.size > 2 * 1024 * 1024) throw new Error('That photo is still too large. Try a smaller one.');
+  return blob;
+}
+
+function setMerchForm(item) {
+  MERCH_EDIT = item || null;
+  $('merch-form-title').textContent = item ? `Editing: ${item.name}` : 'Add a new item';
+  $('merch-name').value = item ? item.name : '';
+  $('merch-price').value = item && item.price !== null ? item.price : '';
+  $('merch-link').value = item ? item.link : '';
+  $('merch-description').value = item ? (item.description || '') : '';
+  $('merch-photo').value = '';
+  $('merch-soldout').checked = item ? item.sold_out : false;
+  $('merch-hidden').checked = item ? item.hidden : false;
+  $('merch-photo-note').textContent = item && item.image_path ? 'A photo is saved. Choose a new one only to replace it.' : 'Optional. JPG, PNG or WebP. It is shrunk automatically.';
+  $('merch-save').textContent = item ? 'Save changes' : '＋ Add merch';
+  $('merch-cancel-edit').classList.toggle('hidden', !item);
+  $('merch-message').textContent = '';
+}
+
+function renderMerchAdmin() {
+  const box = $('merch-list'); box.replaceChildren();
+  $('merch-count-label').textContent = `${MERCH.length} item${MERCH.length === 1 ? '' : 's'}`;
+  $('merch-setup-note').classList.toggle('hidden', !MERCH_MISSING);
+  if (!MERCH.length) { const p = document.createElement('p'); p.className = 'inventory-empty'; p.textContent = MERCH_MISSING ? 'The merch table is not set up yet.' : 'No merch yet. Students see "No merch is available at the moment." Add an item above.'; box.appendChild(p); return; }
+  MERCH.forEach(m => {
+    const row = document.createElement('div'); row.className = 'merch-row';
+    const pic = document.createElement('div'); pic.className = 'merch-thumb';
+    if (m.image_path) { const img = document.createElement('img'); img.alt = ''; img.src = merchUrl(m.image_path); pic.appendChild(img); }
+    const info = document.createElement('div'); info.className = 'merch-info';
+    const name = document.createElement('strong'); name.textContent = m.name;
+    const meta = document.createElement('small'); meta.textContent = `${merchPriceText(m.price)} · ${m.link}`;
+    const badges = document.createElement('span'); badges.className = 'merch-badges';
+    [[m.hidden, 'Hidden from students'], [m.sold_out, 'Sold out']].forEach(([on, text]) => { if (on) { const b = document.createElement('em'); b.textContent = text; badges.appendChild(b); } });
+    if (!m.hidden && !m.sold_out) { const b = document.createElement('em'); b.className = 'live'; b.textContent = 'Visible'; badges.appendChild(b); }
+    info.append(name, meta, badges);
+    const actions = document.createElement('div'); actions.className = 'merch-actions';
+    const mk = (label, fn, danger) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'row-action' + (danger ? ' danger' : ''); b.textContent = label; b.addEventListener('click', fn); actions.appendChild(b); };
+    mk('Edit', () => { setMerchForm(m); $('merch-form').scrollIntoView({ behavior: 'smooth', block: 'center' }); });
+    mk(m.hidden ? 'Show' : 'Hide', () => merchPatch(m, { hidden: !m.hidden }));
+    mk(m.sold_out ? 'Back in stock' : 'Mark sold out', () => merchPatch(m, { sold_out: !m.sold_out }));
+    mk('Delete', async () => {
+      if (!confirm(`Delete “${m.name}”? Students will no longer see it. This cannot be undone.`)) return;
+      const { error } = await sb.from('merch_items').delete().eq('id', m.id);
+      if (error) return failed(error, 'Deleting the item');
+      if (m.image_path) await sb.storage.from('merch').remove([m.image_path]);
+      await reloadAndRender();
+    }, true);
+    row.append(pic, info, actions); box.appendChild(row);
+  });
+}
+
+async function merchPatch(item, patch) {
+  const { error } = await sb.from('merch_items').update(patch).eq('id', item.id);
+  if (error) return failed(error, 'Updating the item');
+  await reloadAndRender();
+}
+
+$('merch-cancel-edit').addEventListener('click', () => setMerchForm(null));
+
+$('merch-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  const msg = $('merch-message'); msg.textContent = '';
+  const name = $('merch-name').value.trim();
+  const link = $('merch-link').value.trim();
+  const priceRaw = $('merch-price').value.trim();
+  if (!name) { msg.textContent = 'Please type the item name.'; return; }
+  if (!/^https:\/\/\S+$/i.test(link)) { msg.textContent = 'The order link must start with https:// (for example your Facebook page link).'; return; }
+  if (priceRaw !== '' && !(Number(priceRaw) >= 0)) { msg.textContent = 'The price must be a number, or leave it empty.'; return; }
+  const button = $('merch-save'); button.disabled = true;
+  let uploaded = null;
+  try {
+    const file = $('merch-photo').files[0];
+    if (file) {
+      const blob = await shrinkImage(file);
+      uploaded = `${crypto.randomUUID()}.jpg`;
+      const up = await sb.storage.from('merch').upload(uploaded, blob, { contentType: 'image/jpeg', upsert: false });
+      if (up.error) { uploaded = null; throw up.error; }
+    }
+    const row = { name, link, price: priceRaw === '' ? null : Number(priceRaw), description: $('merch-description').value.trim() || null, sold_out: $('merch-soldout').checked, hidden: $('merch-hidden').checked };
+    if (uploaded) row.image_path = uploaded;
+    const res = MERCH_EDIT ? await sb.from('merch_items').update(row).eq('id', MERCH_EDIT.id) : await sb.from('merch_items').insert(row);
+    if (res.error) throw res.error;
+    if (uploaded && MERCH_EDIT && MERCH_EDIT.image_path) await sb.storage.from('merch').remove([MERCH_EDIT.image_path]);
+    const edited = !!MERCH_EDIT;
+    setMerchForm(null);
+    await reloadAndRender();
+    toast(edited ? 'Merch item saved.' : 'Merch item added. Students can see it now.');
+  } catch (err) {
+    if (uploaded) sb.storage.from('merch').remove([uploaded]).catch(() => {});
+    console.error(err);
+    msg.textContent = err && err.message ? err.message : 'Could not save. Check your internet connection and try again.';
+  } finally { button.disabled = false; }
+});
 
 // ---------- Borrowing tracker: states, buttons, QR scanning ----------
 
@@ -294,6 +415,9 @@ const ACTION_TEXT = {
   reset_weekly_limit: d => `Reset the weekly limit for ${who(d.member_id)}`,
   reset_password: d => `Reset the password of ${who(d.member_id)}`,
   edit_name: d => `Changed the name of ${d.member_id}: "${d.old || 'none'}" to "${d.new}"`,
+  merch_add: d => `Added merch: ${d.name}`,
+  merch_edit: d => `Edited merch: ${d.name}${d.hidden ? ' (hidden)' : ''}${d.sold_out ? ' (sold out)' : ''}`,
+  merch_remove: d => `Removed merch: ${d.name}`,
   add_bow: d => `Added equipment: ${d.name} (${d.type})`,
   edit_bow: d => `Edited equipment: ${d.name} (${d.type})`,
   remove_bow: d => `Removed equipment: ${d.name} (${d.type})`,
@@ -303,7 +427,7 @@ const ACTION_TEXT = {
   borrow_undo_pickup: d => `Undid a pickup: ${who(d.member_id)} · ${d.bow} · ${d.date}`,
   borrow_undo_return: d => `Undid a return: ${who(d.member_id)} · ${d.bow} · ${d.date}`
 };
-const ACTION_LABEL = { cancel_reservation: 'Cancelled booking', reset_weekly_limit: 'Reset weekly limit', edit_name: 'Changed name', reset_password: 'Reset password', open_date: 'Opened date', close_date: 'Closed date', add_bow: 'Added equipment', edit_bow: 'Edited equipment', remove_bow: 'Removed equipment', delete_reservations: 'Deleted data', borrow_pickup: 'Picked up', borrow_return: 'Returned', borrow_undo_pickup: 'Undid pickup', borrow_undo_return: 'Undid return' };
+const ACTION_LABEL = { cancel_reservation: 'Cancelled booking', reset_weekly_limit: 'Reset weekly limit', edit_name: 'Changed name', reset_password: 'Reset password', open_date: 'Opened date', close_date: 'Closed date', merch_add: 'Added merch', merch_edit: 'Edited merch', merch_remove: 'Removed merch', add_bow: 'Added equipment', edit_bow: 'Edited equipment', remove_bow: 'Removed equipment', delete_reservations: 'Deleted data', borrow_pickup: 'Picked up', borrow_return: 'Returned', borrow_undo_pickup: 'Undid pickup', borrow_undo_return: 'Undid return' };
 function who(id) { const n = nameOf(id); return n ? `${n} (${id})` : id; }
 
 // Opening or closing many dates at once becomes one line.
@@ -532,13 +656,14 @@ function renderMembers() {
 function show(view) {
   currentView = view;
   document.querySelectorAll('.side-link').forEach(b => b.classList.toggle('active', b.dataset.view === view));
-  $('table-title').textContent = view === 'dashboard' ? 'Recent Reservations' : view === 'reservations' ? 'All Reservations' : view === 'equipment' ? 'Equipment Overview' : view === 'dates' ? 'Open Dates' : view === 'cancels' ? 'Cancellation History' : view === 'borrowing' ? 'Borrowing' : view === 'activity' ? 'Activity Log' : view === 'reports' ? 'Reports' : 'Member Access';
+  $('table-title').textContent = view === 'dashboard' ? 'Recent Reservations' : view === 'reservations' ? 'All Reservations' : view === 'equipment' ? 'Equipment Overview' : view === 'merch' ? 'Merch' : view === 'dates' ? 'Open Dates' : view === 'cancels' ? 'Cancellation History' : view === 'borrowing' ? 'Borrowing' : view === 'activity' ? 'Activity Log' : view === 'reports' ? 'Reports' : 'Member Access';
   const tableView = view === 'dashboard' || view === 'reservations';
   document.querySelector('.table-panel').classList.toggle('hidden', !tableView);
   document.querySelector('.toolbar').classList.toggle('hidden', !tableView);
-  $('equipment-panel').classList.toggle('hidden', view !== 'equipment'); $('members-panel').classList.toggle('hidden', view !== 'members'); $('dates-panel').classList.toggle('hidden', view !== 'dates'); $('cancels-panel').classList.toggle('hidden', view !== 'cancels'); $('borrowing-panel').classList.toggle('hidden', view !== 'borrowing'); $('activity-panel').classList.toggle('hidden', view !== 'activity'); $('reports-panel').classList.toggle('hidden', view !== 'reports');
-  $('welcome-title').innerHTML = view === 'equipment' ? 'Club <em>equipment.</em>' : view === 'members' ? 'Member <em>access.</em>' : view === 'dates' ? 'Open <em>dates.</em>' : view === 'cancels' ? 'Cancellation <em>history.</em>' : view === 'borrowing' ? 'Borrowing <em>tracker.</em>' : view === 'activity' ? 'Officer <em>activity.</em>' : view === 'reports' ? 'Club <em>reports.</em>' : 'All <em>reservations.</em>';
+  $('equipment-panel').classList.toggle('hidden', view !== 'equipment'); $('merch-panel').classList.toggle('hidden', view !== 'merch'); $('members-panel').classList.toggle('hidden', view !== 'members'); $('dates-panel').classList.toggle('hidden', view !== 'dates'); $('cancels-panel').classList.toggle('hidden', view !== 'cancels'); $('borrowing-panel').classList.toggle('hidden', view !== 'borrowing'); $('activity-panel').classList.toggle('hidden', view !== 'activity'); $('reports-panel').classList.toggle('hidden', view !== 'reports');
+  $('welcome-title').innerHTML = view === 'equipment' ? 'Club <em>equipment.</em>' : view === 'merch' ? 'Club <em>merch.</em>' : view === 'members' ? 'Member <em>access.</em>' : view === 'dates' ? 'Open <em>dates.</em>' : view === 'cancels' ? 'Cancellation <em>history.</em>' : view === 'borrowing' ? 'Borrowing <em>tracker.</em>' : view === 'activity' ? 'Officer <em>activity.</em>' : view === 'reports' ? 'Club <em>reports.</em>' : 'All <em>reservations.</em>';
   if (view === 'equipment') renderEquipment();
+  if (view === 'merch') renderMerchAdmin();
   if (view === 'dates') renderDates();
   if (view === 'members') renderMembers();
   if (view === 'cancels') renderCancellations();

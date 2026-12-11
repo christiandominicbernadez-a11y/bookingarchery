@@ -552,8 +552,83 @@ function showPage(pageName) {
     button.classList.toggle("active", button.dataset.page === pageName);
   });
   if (pageName === "equipment") renderEquipment();
+  if (pageName === "merch") { renderMerch(); loadMerch().then(renderMerch); }
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
+
+// ---------- Merch ----------
+let MERCH = [];
+
+async function loadMerch() {
+  if (!sb) return;
+  const { data, error } = await sb.from("merch_items")
+    .select("id, name, price, description, image_path, link, sold_out, created_at")
+    .eq("hidden", false).order("created_at", { ascending: false });
+  MERCH = error ? [] : (data || []);
+}
+
+function merchPrice(p) {
+  if (p === null || p === undefined || p === "") return "";
+  const n = Number(p);
+  return Number.isFinite(n) ? "₱" + n.toLocaleString("en-PH", { maximumFractionDigits: 2 }) : "";
+}
+
+function renderMerch() {
+  const grid = byId("merch-grid");
+  grid.replaceChildren();
+  byId("merch-empty").classList.toggle("hidden", MERCH.length > 0);
+  MERCH.forEach(item => {
+    const card = document.createElement("article");
+    card.className = "merch-card" + (item.sold_out ? " is-sold-out" : "");
+    const pic = document.createElement("div");
+    pic.className = "merch-photo";
+    if (item.image_path && sb) {
+      const img = document.createElement("img");
+      img.alt = item.name;
+      img.loading = "lazy";
+      img.src = sb.storage.from("merch").getPublicUrl(item.image_path).data.publicUrl;
+      img.onerror = () => { img.remove(); pic.classList.add("no-photo"); };
+      pic.appendChild(img);
+    } else pic.classList.add("no-photo");
+    if (item.sold_out) { const tag = document.createElement("span"); tag.className = "merch-tag"; tag.textContent = "SOLD OUT"; pic.appendChild(tag); }
+    const body = document.createElement("div");
+    body.className = "merch-body";
+    const title = document.createElement("h3"); title.textContent = item.name;
+    const price = document.createElement("p"); price.className = "merch-price"; price.textContent = merchPrice(item.price);
+    const desc = document.createElement("p"); desc.className = "merch-desc"; desc.textContent = item.description || "";
+    body.append(title, price, desc);
+    if (item.sold_out || !/^https:\/\//i.test(item.link || "")) {
+      const off = document.createElement("span"); off.className = "button merch-order disabled"; off.textContent = item.sold_out ? "Sold out" : "Unavailable"; body.appendChild(off);
+    } else {
+      const link = document.createElement("a");
+      link.className = "button button-gold merch-order";
+      link.href = item.link; link.target = "_blank"; link.rel = "noopener noreferrer";
+      link.textContent = "Order on Facebook →";
+      body.appendChild(link);
+    }
+    card.append(pic, body);
+    grid.appendChild(card);
+  });
+}
+
+// ---------- Install as an app ----------
+let installEvent = null;
+const isStandalone = () => window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
+const installHidden = () => { try { return localStorage.getItem("csuacInstallHidden") === "1"; } catch { return false; } };
+
+function showInstallBar() {
+  if (isStandalone() || installHidden()) return;
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  if (!installEvent && !ios) return;
+  byId("install-bar").classList.remove("hidden");
+  byId("install-app").classList.toggle("hidden", !installEvent);
+  byId("install-text").textContent = installEvent
+    ? "Install the CSUAC app on your phone for quick access to your reservation pass."
+    : "To install the app: tap the Share button, then “Add to Home Screen”.";
+}
+
+window.addEventListener("beforeinstallprompt", event => { event.preventDefault(); installEvent = event; showInstallBar(); });
+window.addEventListener("appinstalled", () => { installEvent = null; byId("install-bar").classList.add("hidden"); });
 
 const OFFLINE_TEXT = "Could not reach the server. Check your internet connection and try again.";
 const NOT_SET_UP_TEXT = "The site is not connected to its database yet. An officer needs to finish the setup in config.js.";
@@ -1092,6 +1167,19 @@ document.addEventListener("DOMContentLoaded", () => {
   byId("pass-modal").addEventListener("click", event => { if (event.target === byId("pass-modal")) byId("pass-modal").classList.add("hidden"); });
   byId("name-form").addEventListener("submit", saveName);
   byId("pw-form").addEventListener("submit", loginWithPassword);
+  byId("install-app").addEventListener("click", async () => {
+    if (!installEvent) return;
+    installEvent.prompt();
+    try { await installEvent.userChoice; } catch {}
+    installEvent = null;
+    byId("install-bar").classList.add("hidden");
+  });
+  byId("install-dismiss").addEventListener("click", () => {
+    byId("install-bar").classList.add("hidden");
+    try { localStorage.setItem("csuacInstallHidden", "1"); } catch {}
+  });
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+  showInstallBar();
   byId("pw-back").addEventListener("click", backToLogin);
   byId("cancel-form").addEventListener("submit", confirmCancel);
   byId("cancel-close").addEventListener("click", () => byId("cancel-modal").classList.add("hidden"));

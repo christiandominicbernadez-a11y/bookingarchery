@@ -303,3 +303,19 @@ tbody tr:hover { background: rgba(61,220,106,.06); }
 .rep-meter i { display: block; height: 100%; background: #3ddc6a; }
 .rep-list { margin: 0; padding-left: 18px; line-height: 1.8; font-size: 14px; }
 @media (max-width: 640px) { .reports-body { padding: 0 14px 18px; } .rep-cards { grid-template-columns: repeat(2, 1fr); } .rep-chart { gap: 5px; } }
+
+.merch-form-title{margin:0;font-size:15px;font-weight:600;color:var(--green)}
+.merch-note{font-weight:400;color:var(--muted)}
+.merch-check{flex-direction:row!important;align-items:center;gap:9px!important;font-weight:500!important}
+.merch-check input{width:auto!important}
+.merch-buttons{display:flex;gap:10px;align-items:center}
+.merch-error{margin:0;color:#9d4035;font-size:13px;min-height:1em}
+.merch-row{display:flex;align-items:center;gap:14px;padding:14px 0;border-top:1px solid var(--line);flex-wrap:wrap}
+.merch-thumb{width:64px;height:64px;border-radius:6px;background:#eef2eb;overflow:hidden;flex-shrink:0}
+.merch-thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.merch-info{display:flex;flex-direction:column;gap:4px;flex:1 1 220px;min-width:0}
+.merch-info small{color:var(--muted);word-break:break-all}
+.merch-badges em{font-style:normal;font-size:11px;background:#f6e3df;color:#9b4b40;border-radius:20px;padding:3px 9px;margin-right:6px}
+.merch-badges em.live{background:#d9efdf;color:#247045}
+.merch-actions{display:flex;gap:8px;flex-wrap:wrap}
+.row-action.danger{color:#9d4035;border-color:#e3b5ad}

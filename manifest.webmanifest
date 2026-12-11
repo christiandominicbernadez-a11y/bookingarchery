@@ -1,0 +1,17 @@
+{
+  "name": "CSU Archery Club Reservations",
+  "short_name": "CSUAC",
+  "description": "Reserve CSU Archery Club equipment and show your reservation pass.",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#061a0f",
+  "theme_color": "#061a0f",
+  "icons": [
+    { "src": "assets/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "assets/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "assets/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

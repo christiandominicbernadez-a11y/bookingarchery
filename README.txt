@@ -12,7 +12,7 @@ Files in this folder (this is what goes on GitHub / Vercel):
 
 SETUP (once)
  1. Create a free project at supabase.com.
- 2. In Supabase > SQL Editor, run 1-setup.sql, then 4-open-dates.sql, then 5-weekly-limit.sql, then 6-cancellation-history.sql, then 7-member-names.sql, then 8-activity-log-and-borrowing.sql, then 9-waitlist-and-notifications.sql, then 10-student-passwords.sql LAST (from the separate supabase-sql folder).
+ 2. In Supabase > SQL Editor, run 1-setup.sql, then 4-open-dates.sql, then 5-weekly-limit.sql, then 6-cancellation-history.sql, then 7-member-names.sql, then 8-activity-log-and-borrowing.sql, then 9-waitlist-and-notifications.sql, then 10-student-passwords.sql, then 11-merch.sql (from the separate supabase-sql folder).
  3. In Supabase > Authentication > Users, create one account per officer (tick "Auto Confirm User").
     Then edit and run 2-add-officers.sql with those same emails.
  4. In Supabase > Authentication > Sign In / Providers (or Settings), turn OFF "Allow new users to sign up".
@@ -82,6 +82,18 @@ STUDENT PASSWORDS (SQL 10)
  - Forgot password: Officer dashboard > Members > Reset password. The student makes a new one next time.
  - Cancelling now asks for a reason, which officers see on the Cancellations page.
  - If you ever re-run SQL 6, 8 or 9, run 10 again afterwards.
+
+INSTALLABLE APP
+ - Students open the site in Chrome on Android and tap "Install app" (the bar at the top of the dashboard),
+   or Chrome menu > Install app / Add to Home Screen. On iPhone: Share > Add to Home Screen.
+ - No store, no fee. Updates reach everyone automatically when you upload new files to GitHub.
+
+MERCH (SQL 11)
+ - Students: a Merch tab beside Equipment. No items = "No merch is available at the moment."
+   Each item has an "Order on Facebook" button that opens that item's own link.
+ - Officers: Merch page in the sidebar. Add item (name, price, https:// Facebook link, description, photo),
+   Hide/Show, Mark sold out, Edit, Delete. Photos are shrunk automatically to 800px before upload.
+ - The site takes no orders or payments. Ordering happens on Facebook.
 
 SECURITY NOTES
  - The anon key in config.js is meant to be public. Never use the service_role key.
