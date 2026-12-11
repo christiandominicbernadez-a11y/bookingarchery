@@ -77,8 +77,9 @@ STUDENT PASSWORDS (SQL 10)
    After that they sign in with ID + password.
  - Passwords are stored scrambled. Nobody can read them, officers included.
  - 5 wrong tries lock that ID for 5 minutes.
- - Signing in gives a key that lasts 12 hours, and the site signs students out after 30 minutes of no activity.
-   Every student action is checked against that key, so knowing someone's ID is no longer enough.
+ - Students stay signed in on their phone until they tap Sign out (like Facebook). The sign-in key renews
+   itself while they use the site and only expires after a year of not opening it. Every student action is
+   checked against that key, so knowing someone's ID is no longer enough.
  - Forgot password: Officer dashboard > Members > Reset password. The student makes a new one next time.
  - Cancelling now asks for a reason, which officers see on the Cancellations page.
  - If you ever re-run SQL 6, 8 or 9, run 10 again afterwards.

@@ -30,8 +30,6 @@ const slotLabel = slot => SLOT_LABELS[slot] || slot;
 const MEMBER_KEY = "csuArcheryMember";
 const TOKEN_KEY = "csuArcheryToken";
 const NAME_KEY = "csuArcheryName";
-const ACTIVE_KEY = "csuArcheryActive";
-const IDLE_MINUTES = 30;   // signed out automatically after this long without touching the page   // remembers who is signed in on THIS device only
 const REFRESH_MS = 10000;                // how often availability is refreshed while the page is open
 
 let BOWS = [];          // all bookable bows
@@ -126,7 +124,7 @@ function rememberMember(memberId) {
   try { localStorage.setItem(MEMBER_KEY, memberId); } catch {}
 }
 function forgetMember() {
-  try { localStorage.removeItem(MEMBER_KEY); localStorage.removeItem(TOKEN_KEY); localStorage.removeItem(NAME_KEY); localStorage.removeItem(ACTIVE_KEY); } catch {}
+  try { localStorage.removeItem(MEMBER_KEY); localStorage.removeItem(TOKEN_KEY); localStorage.removeItem(NAME_KEY); } catch {}
 }
 function currentToken() {
   try { return localStorage.getItem(TOKEN_KEY) || ""; } catch { return ""; }
@@ -136,7 +134,6 @@ function saveSession(memberId, token, fullName) {
     localStorage.setItem(MEMBER_KEY, memberId);
     localStorage.setItem(TOKEN_KEY, token);
     localStorage.setItem(NAME_KEY, fullName || "");
-    localStorage.setItem(ACTIVE_KEY, String(Date.now()));
   } catch {}
 }
 
@@ -149,23 +146,6 @@ async function srpc(fn, args = {}) {
     return { data: null, error: e };
   }
   return res;
-}
-
-let lastTouch = Date.now();
-function touchActivity() {
-  const now = Date.now();
-  if (now - lastTouch < 10000) return;
-  lastTouch = now;
-  try { localStorage.setItem(ACTIVE_KEY, String(now)); } catch {}
-}
-function idleTooLong() {
-  let last = 0;
-  try { last = Number(localStorage.getItem(ACTIVE_KEY)) || 0; } catch {}
-  return !last || Date.now() - last > IDLE_MINUTES * 60 * 1000;
-}
-function checkIdle() {
-  if (!currentMember() || !currentToken()) return;
-  if (idleTooLong()) { signOut(); showMessage("login-message", `You were signed out after ${IDLE_MINUTES} minutes of no activity. Please sign in again.`, "error"); }
 }
 
 function sessionEnded(text) {
@@ -685,7 +665,6 @@ function backToLogin() {
 
 async function finishSignIn(memberId, fullName, token) {
   saveSession(memberId, token, fullName);
-  lastTouch = Date.now();
   if (!fullName) {   // an officer cleared the name: type it once more
     showScreen("login-screen");
     showNameStep(memberId, true, true);
@@ -1137,7 +1116,7 @@ async function startUp() {
   const savedMember = currentMember();
   try {
     await loadBows();
-    if (savedMember && currentToken() && !idleTooLong()) {
+    if (savedMember && currentToken()) {
       MY_NAME = (() => { try { return localStorage.getItem(NAME_KEY) || ""; } catch { return ""; } })();
       await Promise.all([loadBooked(), loadMine(), loadOpenDates()]);
       if (!currentMember()) return;   // the session had ended; sessionEnded() already showed the sign-in screen
@@ -1187,9 +1166,7 @@ document.addEventListener("DOMContentLoaded", () => {
   document.querySelectorAll(".show-pw").forEach(box => box.addEventListener("change", () => {
     box.closest("form").querySelectorAll("input[data-pw]").forEach(inp => { inp.type = box.checked ? "text" : "password"; });
   }));
-  ["click", "keydown", "touchstart", "scroll", "mousemove"].forEach(ev => document.addEventListener(ev, touchActivity, { passive: true }));
-  setInterval(checkIdle, 30000);
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) checkIdle(); });
+
   byId("name-back").addEventListener("click", backToLogin);
   byId("sign-out").addEventListener("click", signOut);
   byId("reservation-form").addEventListener("submit", makeReservation);
