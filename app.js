@@ -27,7 +27,11 @@ const SLOT_LABELS = {
   "16:00–18:00": "4:00 PM – 6:00 PM"
 };
 const slotLabel = slot => SLOT_LABELS[slot] || slot;
-const MEMBER_KEY = "csuArcheryMember";   // remembers who is signed in on THIS device only
+const MEMBER_KEY = "csuArcheryMember";
+const TOKEN_KEY = "csuArcheryToken";
+const NAME_KEY = "csuArcheryName";
+const ACTIVE_KEY = "csuArcheryActive";
+const IDLE_MINUTES = 30;   // signed out automatically after this long without touching the page   // remembers who is signed in on THIS device only
 const REFRESH_MS = 10000;                // how often availability is refreshed while the page is open
 
 let BOWS = [];          // all bookable bows
@@ -57,6 +61,7 @@ function fromRow(row) {
     timeSlot: row.time_slot,
     status: row.status,
     createdAt: row.created_at,
+    creditRestored: !!row.credit_restored,
     passToken: row.pass_token,
     pickedUpAt: row.picked_up_at,
     returnedAt: row.returned_at
@@ -78,7 +83,7 @@ async function loadBooked() {
 async function loadMine() {
   const memberId = currentMember();
   if (!memberId) { RESERVATIONS = []; return; }
-  const { data, error } = await sb.rpc("my_reservations", { p_member_id: memberId });
+  const { data, error } = await srpc("my_reservations");
   if (error) throw error;
   RESERVATIONS = (data || []).map(fromRow);
 }
@@ -86,14 +91,14 @@ async function loadMine() {
 async function loadWaitlist() {
   const memberId = currentMember();
   if (!memberId) { WAITLIST = []; return; }
-  const { data, error } = await sb.rpc("my_waitlist", { p_member_id: memberId });
+  const { data, error } = await srpc("my_waitlist");
   WAITLIST = error ? [] : (data || []).map(w => ({ id: w.id, bowId: w.bow_id, bowName: w.bow_name, date: w.date, timeSlot: w.time_slot, status: w.status, position: w.position }));
 }
 
 async function loadNotes() {
   const memberId = currentMember();
   if (!memberId) { NOTES = []; return; }
-  const { data, error } = await sb.rpc("my_notifications", { p_member_id: memberId });
+  const { data, error } = await srpc("my_notifications");
   NOTES = error ? [] : (data || []);
 }
 
@@ -121,7 +126,56 @@ function rememberMember(memberId) {
   try { localStorage.setItem(MEMBER_KEY, memberId); } catch {}
 }
 function forgetMember() {
-  try { localStorage.removeItem(MEMBER_KEY); } catch {}
+  try { localStorage.removeItem(MEMBER_KEY); localStorage.removeItem(TOKEN_KEY); localStorage.removeItem(NAME_KEY); localStorage.removeItem(ACTIVE_KEY); } catch {}
+}
+function currentToken() {
+  try { return localStorage.getItem(TOKEN_KEY) || ""; } catch { return ""; }
+}
+function saveSession(memberId, token, fullName) {
+  try {
+    localStorage.setItem(MEMBER_KEY, memberId);
+    localStorage.setItem(TOKEN_KEY, token);
+    localStorage.setItem(NAME_KEY, fullName || "");
+    localStorage.setItem(ACTIVE_KEY, String(Date.now()));
+  } catch {}
+}
+
+// Every student action sends the session key. The database rejects it if it is missing or old.
+async function srpc(fn, args = {}) {
+  const res = await sb.rpc(fn, { p_member_id: currentMember(), ...args, p_token: currentToken() });
+  if (res.error && /session_expired/.test(res.error.message || "")) {
+    sessionEnded("Your session ended. Please sign in again.");
+    const e = new Error("session_expired"); e.expired = true;
+    return { data: null, error: e };
+  }
+  return res;
+}
+
+let lastTouch = Date.now();
+function touchActivity() {
+  const now = Date.now();
+  if (now - lastTouch < 10000) return;
+  lastTouch = now;
+  try { localStorage.setItem(ACTIVE_KEY, String(now)); } catch {}
+}
+function idleTooLong() {
+  let last = 0;
+  try { last = Number(localStorage.getItem(ACTIVE_KEY)) || 0; } catch {}
+  return !last || Date.now() - last > IDLE_MINUTES * 60 * 1000;
+}
+function checkIdle() {
+  if (!currentMember() || !currentToken()) return;
+  if (idleTooLong()) { signOut(); showMessage("login-message", `You were signed out after ${IDLE_MINUTES} minutes of no activity. Please sign in again.`, "error"); }
+}
+
+function sessionEnded(text) {
+  forgetMember();
+  RESERVATIONS = []; WAITLIST = []; NOTES = [];
+  MY_NAME = "";
+  byId("member-id").value = "";
+  backToLogin();
+  showScreen("login-screen");
+  showMessage("login-message", text, "error");
 }
 
 // ---------- Dates ----------
@@ -328,8 +382,8 @@ function renderSlots() {
 
 async function joinWaitlist(date, slot) {
   try {
-    const { data: r, error } = await sb.rpc("join_waitlist", { p_member_id: currentMember(), p_bow_id: selectedBowId, p_date: date, p_slot: slot });
-    if (error) throw error;
+    const { data: r, error } = await srpc("join_waitlist", { p_bow_id: selectedBowId, p_date: date, p_slot: slot });
+    if (error) { if (error.expired) return; throw error; }
     const text = {
       slot_free: "That time just opened up. Pick it from the list and book it now.",
       same_slot: "You already have a bow booked for that time.",
@@ -347,7 +401,7 @@ async function joinWaitlist(date, slot) {
 
 async function leaveWaitlist(id) {
   try {
-    await sb.rpc("leave_waitlist", { p_member_id: currentMember(), p_id: id });
+    await srpc("leave_waitlist", { p_id: id });
     await loadWaitlist();
     renderAll();
   } catch (err) { console.error(err); alert(OFFLINE_TEXT); }
@@ -378,7 +432,7 @@ async function ensurePush(askPermission) {
     const reg = await navigator.serviceWorker.register("sw.js");
     await navigator.serviceWorker.ready;
     const sub = (await reg.pushManager.getSubscription()) || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(window.VAPID_PUBLIC_KEY) });
-    const { data } = await sb.rpc("save_push_subscription", { p_member_id: currentMember(), p_sub: sub.toJSON() });
+    const { data } = await srpc("save_push_subscription", { p_sub: sub.toJSON() });
     PUSH_ACTIVE = !!(data && data.ok);
   } catch (err) { console.error(err); PUSH_ACTIVE = false; }
   return PUSH_ACTIVE;
@@ -439,14 +493,14 @@ function renderWaitlist() {
   });
   if (NOTES.length) {
     const dismiss = document.createElement("button"); dismiss.type = "button"; dismiss.className = "text-button"; dismiss.textContent = "Dismiss";
-    dismiss.addEventListener("click", async () => { await sb.rpc("mark_notifications_read", { p_member_id: currentMember() }); NOTES = []; renderWaitlist(); });
+    dismiss.addEventListener("click", async () => { await srpc("mark_notifications_read"); NOTES = []; renderWaitlist(); });
     banner.appendChild(dismiss);
   }
 }
 
 async function bookFromNote(n) {
   const d = n.data || {};
-  await sb.rpc("mark_notifications_read", { p_member_id: currentMember() });
+  await srpc("mark_notifications_read");
   NOTES = [];
   await Promise.all([loadBooked(), loadWaitlist()]);
   showPage("equipment");
@@ -506,23 +560,62 @@ const NOT_SET_UP_TEXT = "The site is not connected to its database yet. An offic
 
 let MY_NAME = "";
 
-function showNameStep(memberId) {
-  byId("login-form").classList.add("hidden");
+let PENDING_ID = "";
+let NAME_ONLY = false;
+
+function hideAuthForms() {
+  ["login-form", "name-form", "pw-form"].forEach(id => byId(id).classList.add("hidden"));
+}
+
+// First time: make a password (and type the full name if nobody has yet).
+function showNameStep(memberId, needsName, nameOnly = false) {
+  hideAuthForms();
+  PENDING_ID = memberId;
+  NAME_ONLY = nameOnly;
+  byId("pw-fields").classList.toggle("hidden", nameOnly);
+  byId("new-password").required = !nameOnly;
+  byId("new-password2").required = !nameOnly;
+  byId("name-form").querySelector("button[type=submit]").firstChild.textContent = nameOnly ? "Save and continue " : "Create account and continue ";
   byId("name-form").classList.remove("hidden");
   byId("name-for").textContent = memberId;
+  byId("name-field").classList.toggle("hidden", !needsName);
+  byId("full-name").required = !!needsName;
   byId("full-name").value = "";
+  byId("new-password").value = "";
+  byId("new-password2").value = "";
   showMessage("name-message", "");
-  byId("full-name").focus();
+  (needsName ? byId("full-name") : byId("new-password")).focus();
+}
+
+// Already has a password.
+function showPasswordStep(memberId) {
+  hideAuthForms();
+  PENDING_ID = memberId;
+  byId("pw-form").classList.remove("hidden");
+  byId("pw-for").textContent = memberId;
+  byId("login-password").value = "";
+  showMessage("pw-message", "");
+  byId("login-password").focus();
 }
 
 function backToLogin() {
-  byId("name-form").classList.add("hidden");
+  hideAuthForms();
   byId("login-form").classList.remove("hidden");
+  byId("login-password").value = "";
+  byId("new-password").value = "";
+  byId("new-password2").value = "";
   showMessage("name-message", "");
+  showMessage("pw-message", "");
 }
 
-async function finishSignIn(memberId, fullName) {
-  rememberMember(memberId);
+async function finishSignIn(memberId, fullName, token) {
+  saveSession(memberId, token, fullName);
+  lastTouch = Date.now();
+  if (!fullName) {   // an officer cleared the name: type it once more
+    showScreen("login-screen");
+    showNameStep(memberId, true, true);
+    return;
+  }
   MY_NAME = fullName || "";
   showMessage("login-message", "", "");
   await refreshData();
@@ -543,18 +636,15 @@ async function signIn(memberId) {
   }
   if (button) button.disabled = true;
   try {
-    const { data: profile, error } = await sb.rpc("member_profile", { p_member_id: cleaned });
+    const { data: st, error } = await sb.rpc("member_status", { p_member_id: cleaned });
     if (error) throw error;
-    if (!profile || !profile.ok) {
+    if (!st || !st.ok) {
       showMessage("login-message", "This ID is not on the CSU-AC member access list. Check the ID and try again.", "error");
       return;
     }
-    if (!profile.full_name) {   // very first login: ask for the full name once
-      showMessage("login-message", "", "");
-      showNameStep(cleaned);
-      return;
-    }
-    await finishSignIn(cleaned, profile.full_name);
+    showMessage("login-message", "", "");
+    if (st.has_password) showPasswordStep(cleaned);
+    else showNameStep(cleaned, st.needs_name);
   } catch (err) {
     console.error(err);
     showMessage("login-message", OFFLINE_TEXT, "error");
@@ -563,18 +653,62 @@ async function signIn(memberId) {
   }
 }
 
-async function saveName(event) {
+async function loginWithPassword(event) {
   event.preventDefault();
-  const memberId = byId("name-for").textContent;
-  const button = byId("name-form").querySelector("button[type=submit]");
+  const button = byId("pw-form").querySelector("button[type=submit]");
   button.disabled = true;
   try {
-    const { data: result, error } = await sb.rpc("set_my_name", { p_member_id: memberId, p_name: byId("full-name").value });
+    const { data: r, error } = await sb.rpc("student_login", { p_member_id: PENDING_ID, p_password: byId("login-password").value });
     if (error) throw error;
-    if (result.ok || result.code === "already_set") {
-      await finishSignIn(memberId, result.full_name);
-    } else if (result.code === "invalid_name") {
+    if (r.ok) {
+      await finishSignIn(PENDING_ID, r.full_name, r.token);
+    } else if (r.code === "wrong_password") {
+      showMessage("pw-message", `Wrong password. ${r.tries_left} ${r.tries_left === 1 ? "try" : "tries"} left before this ID is locked for a few minutes.`, "error");
+    } else if (r.code === "locked") {
+      showMessage("pw-message", `Too many wrong tries. This ID is locked for ${r.minutes} more ${r.minutes === 1 ? "minute" : "minutes"}. If you forgot your password, ask an officer to reset it.`, "error");
+    } else if (r.code === "no_password") {
+      showNameStep(PENDING_ID, false);
+    } else {
+      showMessage("pw-message", "This ID is not on the CSU-AC member access list.", "error");
+    }
+  } catch (err) {
+    console.error(err);
+    showMessage("pw-message", OFFLINE_TEXT, "error");
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function saveName(event) {
+  event.preventDefault();
+  const button = byId("name-form").querySelector("button[type=submit]");
+  if (NAME_ONLY) {
+    button.disabled = true;
+    try {
+      const { data: r, error } = await srpc("set_my_name", { p_name: byId("full-name").value });
+      if (error) { if (error.expired) return; throw error; }
+      if (r.ok || r.code === "already_set") await finishSignIn(PENDING_ID, r.full_name, currentToken());
+      else showMessage("name-message", "Please type your full name: first and last name, letters only (no numbers or symbols).", "error");
+    } catch (err) { console.error(err); showMessage("name-message", OFFLINE_TEXT, "error"); }
+    finally { button.disabled = false; }
+    return;
+  }
+  const p1 = byId("new-password").value, p2 = byId("new-password2").value;
+  if (p1.length < 3) { showMessage("name-message", "Your password needs at least 3 characters.", "error"); return; }
+  if (p1 !== p2) { showMessage("name-message", "The two passwords do not match. Type them again.", "error"); return; }
+  button.disabled = true;
+  try {
+    const { data: r, error } = await sb.rpc("student_signup", { p_member_id: PENDING_ID, p_name: byId("full-name").value, p_password: p1 });
+    if (error) throw error;
+    if (r.ok) {
+      await finishSignIn(PENDING_ID, r.full_name, r.token);
+    } else if (r.code === "invalid_name") {
       showMessage("name-message", "Please type your full name: first and last name, letters only (no numbers or symbols).", "error");
+    } else if (r.code === "invalid_password") {
+      showMessage("name-message", "Your password needs 3 to 72 characters.", "error");
+    } else if (r.code === "already_set") {
+      showPasswordStep(PENDING_ID);
+      showMessage("pw-message", "This ID already has a password. Type it here.", "error");
     } else {
       showMessage("name-message", "This ID is not on the CSU-AC member access list.", "error");
     }
@@ -587,10 +721,13 @@ async function saveName(event) {
 }
 
 function signOut() {
+  const id = currentMember(), token = currentToken();
+  if (sb && id && token) sb.rpc("student_logout", { p_member_id: id, p_token: token }).then(() => {}, () => {});
   forgetMember();
-  RESERVATIONS = [];
+  RESERVATIONS = []; WAITLIST = []; NOTES = [];
   byId("member-id").value = "";
   MY_NAME = "";
+  backToLogin();
   showScreen("login-screen");
 }
 
@@ -655,10 +792,10 @@ async function makeReservation(event) {
   if (submit) submit.disabled = true;
   try {
     // The database makes the final decision (member check, cooldown, double booking).
-    const { data: result, error } = await sb.rpc("make_reservation", {
-      p_member_id: memberId, p_bow_id: bowId, p_date: date, p_slot: timeSlot
+    const { data: result, error } = await srpc("make_reservation", {
+      p_bow_id: bowId, p_date: date, p_slot: timeSlot
     });
-    if (error) throw error;
+    if (error) { if (error.expired) return; throw error; }
 
     if (!result.ok) {
       if (result.code === "weekly_limit") {
@@ -691,37 +828,67 @@ async function makeReservation(event) {
   }
 }
 
-async function cancelReservation(id) {
+let CANCEL_ID = null;
+
+function cancelReservation(id) {
   const item = RESERVATIONS.find(reservation => reservation.id === id);
   if (!item || item.memberId !== currentMember()) return;
   if (item.date < localDateString()) {
     alert("Past reservations can no longer be cancelled.");
     return;
   }
+  CANCEL_ID = id;
+  byId("cancel-reason").value = "";
+  showMessage("cancel-message", "");
+  byId("cancel-what").textContent = `${item.bowName}, ${item.date}, ${slotLabel(item.timeSlot)}`;
+  byId("cancel-modal").classList.remove("hidden");
+  byId("cancel-reason").focus();
+}
+
+async function confirmCancel(event) {
+  event.preventDefault();
+  const reason = byId("cancel-reason").value.trim();
+  if (reason.length < 3) { showMessage("cancel-message", "Please tell us why you are cancelling (a few words is enough).", "error"); return; }
+  const button = byId("cancel-form").querySelector("button[type=submit]");
+  button.disabled = true;
   try {
-    const { data: result, error } = await sb.rpc("cancel_reservation", { p_member_id: currentMember(), p_id: id });
-    if (error) throw error;
-    if (!result.ok) alert("This reservation can no longer be cancelled.");
-    else alert(result.credit_restored
+    const { data: result, error } = await srpc("cancel_reservation", { p_id: CANCEL_ID, p_reason: reason });
+    if (error) { if (error.expired) return; throw error; }
+    byId("cancel-modal").classList.add("hidden");
+    if (!result.ok) {
+      alert(result.code === "reason_required" ? "Please give a reason for cancelling." : "This reservation can no longer be cancelled.");
+    } else alert(result.credit_restored
       ? "Reservation cancelled. Your booking credit for that week was given back."
       : `Reservation cancelled. Because it was less than ${result.restore_hours} hours before the time slot, it still counts toward your weekly limit. If you had a valid reason, ask an officer.`);
     await Promise.all([loadBooked(), loadMine()]);
     renderAll();
   } catch (err) {
     console.error(err);
-    alert(OFFLINE_TEXT);
+    showMessage("cancel-message", OFFLINE_TEXT, "error");
+  } finally {
+    button.disabled = false;
   }
 }
 
 // ---------- Rendering ----------
+
+// Monday to Sunday of the week that contains `d`, as YYYY-MM-DD strings.
+function weekRange(d) {
+  const mon = new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() + 6) % 7));
+  const sun = new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + 6);
+  return [localDateString(mon), localDateString(sun)];
+}
 
 function renderDashboard() {
   const memberId = currentMember();
   byId("welcome-id").textContent = MY_NAME || memberId || "Archer";
   const all = RESERVATIONS.slice();
   const active = all.filter(item => item.status === "Reserved");
-  byId("rule-count").textContent = active.length ? "1" : "0";
-  byId("rule-progress").style.width = active.length ? "100%" : "0%";
+  const wk = weekRange(new Date());
+  const used = all.filter(item => item.date >= wk[0] && item.date <= wk[1]
+    && !(item.status === "Cancelled" && item.creditRestored)).length;
+  byId("rule-count").textContent = String(Math.min(used, 2));
+  byId("rule-progress").style.width = Math.min(100, used / 2 * 100) + "%";
 
   const upcoming = active
     .filter(item => item.date >= localDateString())
@@ -895,27 +1062,20 @@ async function startUp() {
   const savedMember = currentMember();
   try {
     await loadBows();
-    if (savedMember) {
-      const { data: profile, error } = await sb.rpc("member_profile", { p_member_id: savedMember });
-      if (error) throw error;
-      if (profile && profile.ok && !profile.full_name) {   // an officer cleared the name: ask again
-        forgetMember();
-        showScreen("login-screen");
-        showNameStep(savedMember);
-        return;
-      }
-      if (profile && profile.ok) {
-        MY_NAME = profile.full_name;
-        await Promise.all([loadBooked(), loadMine(), loadOpenDates()]);
-        byId("welcome-id").textContent = MY_NAME || savedMember;
-        showScreen("app-screen");
-        showPage("dashboard");
-        renderAll();
-        return;
-      }
-      forgetMember();
+    if (savedMember && currentToken() && !idleTooLong()) {
+      MY_NAME = (() => { try { return localStorage.getItem(NAME_KEY) || ""; } catch { return ""; } })();
+      await Promise.all([loadBooked(), loadMine(), loadOpenDates()]);
+      if (!currentMember()) return;   // the session had ended; sessionEnded() already showed the sign-in screen
+      if (!MY_NAME) { showScreen("login-screen"); showNameStep(savedMember, true, true); return; }
+      byId("welcome-id").textContent = MY_NAME || savedMember;
+      showScreen("app-screen");
+      showPage("dashboard");
+      renderAll();
+      return;
     }
+    if (savedMember) forgetMember();
   } catch (err) {
+    if (err && err.expired) return;
     console.error(err);
     showMessage("login-message", OFFLINE_TEXT, "error");
   }
@@ -931,6 +1091,17 @@ document.addEventListener("DOMContentLoaded", () => {
   byId("close-pass").addEventListener("click", () => byId("pass-modal").classList.add("hidden"));
   byId("pass-modal").addEventListener("click", event => { if (event.target === byId("pass-modal")) byId("pass-modal").classList.add("hidden"); });
   byId("name-form").addEventListener("submit", saveName);
+  byId("pw-form").addEventListener("submit", loginWithPassword);
+  byId("pw-back").addEventListener("click", backToLogin);
+  byId("cancel-form").addEventListener("submit", confirmCancel);
+  byId("cancel-close").addEventListener("click", () => byId("cancel-modal").classList.add("hidden"));
+  document.querySelectorAll(".reason-chip").forEach(chip => chip.addEventListener("click", () => { byId("cancel-reason").value = chip.textContent; }));
+  document.querySelectorAll(".show-pw").forEach(box => box.addEventListener("change", () => {
+    box.closest("form").querySelectorAll("input[data-pw]").forEach(inp => { inp.type = box.checked ? "text" : "password"; });
+  }));
+  ["click", "keydown", "touchstart", "scroll", "mousemove"].forEach(ev => document.addEventListener(ev, touchActivity, { passive: true }));
+  setInterval(checkIdle, 30000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) checkIdle(); });
   byId("name-back").addEventListener("click", backToLogin);
   byId("sign-out").addEventListener("click", signOut);
   byId("reservation-form").addEventListener("submit", makeReservation);

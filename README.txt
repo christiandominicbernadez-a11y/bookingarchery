@@ -12,7 +12,7 @@ Files in this folder (this is what goes on GitHub / Vercel):
 
 SETUP (once)
  1. Create a free project at supabase.com.
- 2. In Supabase > SQL Editor, run 1-setup.sql, then 4-open-dates.sql, then 5-weekly-limit.sql, then 6-cancellation-history.sql, then 7-member-names.sql, then 8-activity-log-and-borrowing.sql, then 9-waitlist-and-notifications.sql (from the separate supabase-sql folder).
+ 2. In Supabase > SQL Editor, run 1-setup.sql, then 4-open-dates.sql, then 5-weekly-limit.sql, then 6-cancellation-history.sql, then 7-member-names.sql, then 8-activity-log-and-borrowing.sql, then 9-waitlist-and-notifications.sql, then 10-student-passwords.sql LAST (from the separate supabase-sql folder).
  3. In Supabase > Authentication > Users, create one account per officer (tick "Auto Confirm User").
     Then edit and run 2-add-officers.sql with those same emails.
  4. In Supabase > Authentication > Sign In / Providers (or Settings), turn OFF "Allow new users to sign up".
@@ -71,6 +71,17 @@ CALENDAR COLOURS, WAITING LIST, REPORTS
    supabase-edge/SETUP-PUSH.txt (optional).
  - Officers: Reports page (totals, active members, cancellations, weekly/monthly usage, most borrowed bows,
    utilization %, waiting list) and Download CSV.
+
+STUDENT PASSWORDS (SQL 10)
+ - First sign-in: the student types their full name (once) and makes their own password (any password, 3+ characters).
+   After that they sign in with ID + password.
+ - Passwords are stored scrambled. Nobody can read them, officers included.
+ - 5 wrong tries lock that ID for 5 minutes.
+ - Signing in gives a key that lasts 12 hours, and the site signs students out after 30 minutes of no activity.
+   Every student action is checked against that key, so knowing someone's ID is no longer enough.
+ - Forgot password: Officer dashboard > Members > Reset password. The student makes a new one next time.
+ - Cancelling now asks for a reason, which officers see on the Cancellations page.
+ - If you ever re-run SQL 6, 8 or 9, run 10 again afterwards.
 
 SECURITY NOTES
  - The anon key in config.js is meant to be public. Never use the service_role key.

@@ -27,7 +27,7 @@ function prettyDate(ds) { const [y, m, d] = ds.split('-').map(Number); return ne
 function fromRow(r) {
   return { id: r.id, reference: r.reference, memberId: r.member_id, bowId: r.bow_id, bowName: r.bow_name, bowType: r.bow_type, date: r.date, timeSlot: r.time_slot, status: r.status, createdAt: r.created_at,
     passToken: r.pass_token, pickedUpAt: r.picked_up_at, pickedUpBy: r.picked_up_by, returnedAt: r.returned_at, returnedBy: r.returned_by,
-    cancelledAt: r.cancelled_at, cancelledBy: r.cancelled_by, cancelledByRole: r.cancelled_by_role, creditRestored: r.credit_restored };
+    cancelledAt: r.cancelled_at, cancelledBy: r.cancelled_by, cancelledByRole: r.cancelled_by_role, creditRestored: r.credit_restored, cancelReason: r.cancel_reason };
 }
 const read = () => ALL;
 const readBows = () => BOWS;
@@ -63,7 +63,7 @@ async function loadAll() {
   const [res, bows, members, od, log, wl] = await Promise.all([
     fetchAllReservations(),
     sb.from('bows').select('*').order('id'),
-    sb.from('members').select('member_id, cooldown_reset_at, full_name').order('member_id'),
+    sb.from('members').select('member_id, cooldown_reset_at, full_name, pw_set_at, locked_until').order('member_id'),
     sb.from('open_dates').select('date'),
     sb.from('activity_log').select('*').order('at', { ascending: false }).limit(500),
     sb.from('waitlist').select('*')
@@ -179,7 +179,9 @@ function actionButtons(item) {
 
 async function cancelBooking(item) {
   if (!confirm(`Cancel reservation for ${item.memberId}? The student gets their booking credit back, and this is saved in the Cancellations history.`)) return;
-  const { error } = await sb.from('reservations').update({ status: 'Cancelled' }).eq('id', item.id);
+  const why = prompt('Reason for cancelling (optional, shown in the Cancellations history):', '');
+  if (why === null) return;
+  const { error } = await sb.from('reservations').update({ status: 'Cancelled', cancel_reason: why.trim().slice(0, 200) || null }).eq('id', item.id);
   if (error) return failed(error, 'Cancelling');
   await reloadAndRender();
 }
@@ -290,6 +292,7 @@ async function checkPass(text) {
 const ACTION_TEXT = {
   cancel_reservation: d => `Cancelled ${who(d.member_id)}'s booking: ${d.bow} · ${d.date} · ${slotLabel(d.slot)}${d.credit_restored === false ? ' (credit not restored)' : ' (credit restored)'}`,
   reset_weekly_limit: d => `Reset the weekly limit for ${who(d.member_id)}`,
+  reset_password: d => `Reset the password of ${who(d.member_id)}`,
   edit_name: d => `Changed the name of ${d.member_id}: "${d.old || 'none'}" to "${d.new}"`,
   add_bow: d => `Added equipment: ${d.name} (${d.type})`,
   edit_bow: d => `Edited equipment: ${d.name} (${d.type})`,
@@ -300,7 +303,7 @@ const ACTION_TEXT = {
   borrow_undo_pickup: d => `Undid a pickup: ${who(d.member_id)} · ${d.bow} · ${d.date}`,
   borrow_undo_return: d => `Undid a return: ${who(d.member_id)} · ${d.bow} · ${d.date}`
 };
-const ACTION_LABEL = { cancel_reservation: 'Cancelled booking', reset_weekly_limit: 'Reset weekly limit', edit_name: 'Changed name', open_date: 'Opened date', close_date: 'Closed date', add_bow: 'Added equipment', edit_bow: 'Edited equipment', remove_bow: 'Removed equipment', delete_reservations: 'Deleted data', borrow_pickup: 'Picked up', borrow_return: 'Returned', borrow_undo_pickup: 'Undid pickup', borrow_undo_return: 'Undid return' };
+const ACTION_LABEL = { cancel_reservation: 'Cancelled booking', reset_weekly_limit: 'Reset weekly limit', edit_name: 'Changed name', reset_password: 'Reset password', open_date: 'Opened date', close_date: 'Closed date', add_bow: 'Added equipment', edit_bow: 'Edited equipment', remove_bow: 'Removed equipment', delete_reservations: 'Deleted data', borrow_pickup: 'Picked up', borrow_return: 'Returned', borrow_undo_pickup: 'Undid pickup', borrow_undo_return: 'Undid return' };
 function who(id) { const n = nameOf(id); return n ? `${n} (${id})` : id; }
 
 // Opening or closing many dates at once becomes one line.
@@ -425,7 +428,7 @@ function renderCancellations() {
   const q = $('cancel-search').value.trim().toLowerCase();
   const all = ALL.filter(x => x.status === 'Cancelled');
   const byId = new Map(BOWS.map(b => [b.id, b]));
-  const rows = all.filter(x => !q || [x.memberId, nameOf(x.memberId), x.cancelledBy, x.bowName, x.date, ref(x)].join(' ').toLowerCase().includes(q))
+  const rows = all.filter(x => !q || [x.memberId, nameOf(x.memberId), x.cancelledBy, x.bowName, x.date, x.cancelReason, ref(x)].join(' ').toLowerCase().includes(q))
     .sort((a, b) => (b.cancelledAt || '').localeCompare(a.cancelledAt || ''));
   body.replaceChildren();
   $('cancels-empty').classList.toggle('hidden', rows.length > 0);
@@ -434,7 +437,7 @@ function renderCancellations() {
   rows.forEach(x => {
     const tr = document.createElement('tr');
     const who = x.cancelledByRole === 'student' ? `Student · ${x.cancelledBy}` : x.cancelledByRole === 'officer' ? `Officer · ${x.cancelledBy}` : 'Not recorded';
-    const cells = [stamp(x.cancelledAt), who, x.memberId + (nameOf(x.memberId) ? ' · ' + nameOf(x.memberId) : ''), x.bowName || (byId.get(x.bowId) || {}).name || '—', `${x.date} · ${slotLabel(x.timeSlot)}`];
+    const cells = [stamp(x.cancelledAt), who, x.memberId + (nameOf(x.memberId) ? ' · ' + nameOf(x.memberId) : ''), x.bowName || (byId.get(x.bowId) || {}).name || '—', `${x.date} · ${slotLabel(x.timeSlot)}`, x.cancelReason || '—'];
     cells.forEach(v => { const td = document.createElement('td'); td.textContent = v; tr.appendChild(td); });
     const td = document.createElement('td'); const pill = document.createElement('span');
     pill.className = 'limit-pill ' + (x.creditRestored === true ? 'some' : x.creditRestored === false ? 'full' : '');
@@ -467,6 +470,15 @@ async function editName(memberId, current) {
   toast(`Name saved for ${memberId}: ${name}`);
 }
 
+async function resetPassword(memberId, name) {
+  if (!confirm(`Reset the password for ${memberId}${name ? ' (' + name + ')' : ''}?\n\nThey will be signed out everywhere and make a new password the next time they sign in. Only do this once you are sure it is really that student.`)) return;
+  const { data, error } = await sb.rpc('officer_reset_password', { p_member_id: memberId });
+  if (error) return failed(error, 'Resetting the password');
+  if (!data || !data.ok) { alert('Could not reset the password.'); return; }
+  await reloadAndRender();
+  toast(`Password reset for ${memberId}. They can create a new one when they sign in.`);
+}
+
 async function resetWeeklyLimit(memberId) {
   if (!confirm(`Reset the weekly limit for ${memberId}?\n\nUse this when the student had a valid reason for missing a booking. Their earlier bookings stay in the records, but stop counting, so they can book up to ${WEEKLY_LIMIT} times again.`)) return;
   const { error } = await sb.from('members').update({ cooldown_reset_at: new Date().toISOString() }).eq('member_id', memberId);
@@ -483,7 +495,7 @@ function renderMembers() {
   ALL.forEach(x => { (bookedBy.get(x.memberId) || bookedBy.set(x.memberId, []).get(x.memberId)).push(x); });
   const rows = MEMBERS.filter(m => q ? (m.member_id + ' ' + (m.full_name || '')).toLowerCase().includes(q) : bookedBy.has(m.member_id)).map(m => {
     const list = bookedBy.get(m.member_id) || [];
-    return { id: m.member_id, name: m.full_name || '', resetAt: m.cooldown_reset_at, total: list.length,
+    return { id: m.member_id, name: m.full_name || '', resetAt: m.cooldown_reset_at, hasPw: !!m.pw_set_at, locked: m.locked_until && new Date(m.locked_until) > new Date(), total: list.length,
       now: weekCount(m.member_id, thisWeek, m.cooldown_reset_at), next: weekCount(m.member_id, nextWeek, m.cooldown_reset_at),
       last: list.reduce((a, x) => (x.date > a ? x.date : a), '') };
   }).sort((a, b) => b.now - a.now || b.total - a.total || a.id.localeCompare(b.id));
@@ -496,6 +508,7 @@ function renderMembers() {
     const tr = document.createElement('tr');
     const idTd = document.createElement('td'); idTd.textContent = r.id;
     if (r.resetAt) { const s = document.createElement('small'); s.className = 'reset-note'; s.textContent = ` · limit reset ${new Date(r.resetAt).toLocaleDateString('en-PH', { month: 'short', day: 'numeric' })}`; idTd.appendChild(s); }
+    { const s = document.createElement('small'); s.className = 'reset-note'; s.textContent = r.locked ? ' · LOCKED (too many wrong tries)' : r.hasPw ? ' · has password' : ' · no password yet'; idTd.appendChild(s); }
     const nameTd = document.createElement('td');
     if (r.name) nameTd.textContent = r.name; else { const e = document.createElement('em'); e.className = 'reset-note'; e.textContent = 'Name not set yet'; nameTd.appendChild(e); }
     const totalTd = document.createElement('td'); totalTd.textContent = r.total;
@@ -507,6 +520,11 @@ function renderMembers() {
     const edit = document.createElement('button'); edit.className = 'row-action'; edit.textContent = r.name ? 'Edit name' : 'Set name'; edit.style.marginLeft = '6px';
     edit.title = 'Correct the spelling of this student\'s name';
     edit.addEventListener('click', () => editName(r.id, r.name)); actTd.appendChild(edit);
+    if (r.hasPw || r.locked) {
+      const rp = document.createElement('button'); rp.className = 'row-action'; rp.textContent = 'Reset password'; rp.style.marginLeft = '6px';
+      rp.title = 'Use when the student forgot their password. They make a new one the next time they sign in.';
+      rp.addEventListener('click', () => resetPassword(r.id, r.name)); actTd.appendChild(rp);
+    }
     tr.append(idTd, nameTd, totalTd, weekTd(r.now), weekTd(r.next), lastTd, actTd); body.appendChild(tr);
   });
 }

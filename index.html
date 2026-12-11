@@ -33,16 +33,46 @@
       </form>
 
       <form id="name-form" class="hidden">
-        <p class="name-hello">First time here, <strong id="name-for"></strong>.</p>
-        <label for="full-name">Your full name</label>
-        <div class="input-wrap">
-          <span class="input-icon" aria-hidden="true">♙</span>
-          <input id="full-name" name="full-name" type="text" placeholder="e.g. Juan Dela Cruz" autocomplete="name" maxlength="80" required>
+        <p class="name-hello">First time here, <strong id="name-for"></strong>. Create your account.</p>
+        <div id="name-field">
+          <label for="full-name">Your full name</label>
+          <div class="input-wrap">
+            <span class="input-icon" aria-hidden="true">♙</span>
+            <input id="full-name" name="full-name" type="text" placeholder="e.g. Juan Dela Cruz" autocomplete="name" maxlength="80">
+          </div>
+          <p class="name-warning"><strong>You can only enter this once.</strong> Check the spelling. Only an officer can change it later.</p>
         </div>
-        <p class="name-warning"><strong>You can only enter this once.</strong> Check the spelling. Only an officer can change it later.</p>
-        <button class="button button-gold full-width" type="submit">Save and continue <span>→</span></button>
+        <div id="pw-fields">
+        <label for="new-password">Make a password</label>
+        <div class="input-wrap">
+          <span class="input-icon" aria-hidden="true">✦</span>
+          <input id="new-password" data-pw type="password" placeholder="At least 3 characters" autocomplete="new-password" maxlength="72" required>
+        </div>
+        <label for="new-password2">Type it again</label>
+        <div class="input-wrap">
+          <span class="input-icon" aria-hidden="true">✦</span>
+          <input id="new-password2" data-pw type="password" placeholder="Same password" autocomplete="new-password" maxlength="72" required>
+        </div>
+        <label class="show-pw-row"><input type="checkbox" class="show-pw"> Show password</label>
+        <p class="name-warning pw-warning">Remember it. If you forget, an officer can reset it for you.</p>
+        </div>
+        <button class="button button-gold full-width" type="submit">Create account and continue <span>→</span></button>
         <button class="name-back" id="name-back" type="button">← Use a different ID</button>
         <p id="name-message" class="form-message" role="status"></p>
+      </form>
+
+      <form id="pw-form" class="hidden">
+        <p class="name-hello">Welcome back, <strong id="pw-for"></strong>.</p>
+        <label for="login-password">Password</label>
+        <div class="input-wrap">
+          <span class="input-icon" aria-hidden="true">✦</span>
+          <input id="login-password" data-pw type="password" placeholder="Your password" autocomplete="current-password" maxlength="72" required>
+        </div>
+        <label class="show-pw-row"><input type="checkbox" class="show-pw"> Show password</label>
+        <button class="button button-gold full-width" type="submit">Sign in <span>→</span></button>
+        <button class="name-back" id="pw-back" type="button">← Use a different ID</button>
+        <p class="pw-help">Forgot your password? Ask an officer to reset it.</p>
+        <p id="pw-message" class="form-message" role="status"></p>
       </form>
 
       <div class="notice">
@@ -88,10 +118,10 @@
 
         <section class="dashboard-cards">
           <article class="rule-card">
-            <p class="eyebrow">✧ &nbsp; 3-DAY RULE</p>
-            <div class="rule-count"><span id="rule-count">0</span><small>/ 1</small></div>
-            <h3>Bow reservation used</h3>
-            <p>Each member can reserve one bow every three days.</p>
+            <p class="eyebrow">✧ &nbsp; WEEKLY LIMIT</p>
+            <div class="rule-count"><span id="rule-count">0</span><small>/ 2</small></div>
+            <h3>Bookings this week</h3>
+            <p>Each member can book up to 2 sessions per week (Monday to Sunday).</p>
             <div class="rule-progress"><span id="rule-progress"></span></div>
           </article>
           <article class="next-card">
@@ -141,6 +171,26 @@
   </div>
 
   <!-- Reservation modal -->
+  <div id="cancel-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="cancel-title">
+    <div class="modal-card">
+      <button class="modal-close" id="cancel-close" aria-label="Close" type="button">×</button>
+      <p class="eyebrow">CANCEL BOOKING</p>
+      <h2 id="cancel-title">Why are you cancelling?</h2>
+      <p class="muted" id="cancel-what"></p>
+      <form id="cancel-form">
+        <div class="reason-chips">
+          <button type="button" class="reason-chip">Booked by mistake</button>
+          <button type="button" class="reason-chip">Schedule conflict</button>
+          <button type="button" class="reason-chip">Not feeling well</button>
+        </div>
+        <label for="cancel-reason">Reason (required)</label>
+        <textarea id="cancel-reason" rows="3" maxlength="200" placeholder="A few words is enough" required></textarea>
+        <button class="button button-gold full-width" type="submit">Cancel this booking</button>
+        <p id="cancel-message" class="form-message" role="status"></p>
+      </form>
+    </div>
+  </div>
+
   <div id="reservation-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
     <div class="modal-card booking-card">
       <button class="modal-close" id="close-modal" aria-label="Close">×</button>

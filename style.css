@@ -580,3 +580,15 @@ input[type="date"] { color-scheme: dark; }
 .notify-line { margin: 10px 0; font-size: 14px; color: var(--muted); }
 .notify-line.ok { color: var(--neon); }
 .notify-line.warn { color: #f2c230; }
+
+/* ---- password sign-in, cancel reason ---- */
+#pw-form.hidden, #name-form.hidden, #name-field.hidden, #login-form.hidden { display: none; }
+.show-pw-row { display: flex; align-items: center; gap: 8px; margin: 10px 0 4px; font-size: 13px; color: var(--muted); cursor: pointer; }
+.show-pw-row input { width: auto; margin: 0; }
+.pw-warning { margin-top: 8px; }
+.pw-help { margin: 14px 0 0; text-align: center; font-size: 13px; color: var(--muted); }
+.reason-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+.reason-chip { border: 1px solid #c9d6cc; background: transparent; border-radius: 999px; padding: 8px 12px; font: inherit; font-size: 13px; cursor: pointer; color: inherit; min-height: 40px; }
+.reason-chip:hover { border-color: var(--gold, #c9a227); }
+#cancel-reason { width: 100%; box-sizing: border-box; margin: 6px 0 14px; padding: 12px; font: inherit; border: 1px solid #c9d6cc; border-radius: 8px; background: transparent; color: inherit; resize: vertical; }
+#pw-fields.hidden { display: none; }
