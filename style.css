@@ -620,20 +620,3 @@ input[type="date"] { color-scheme: dark; }
 .equipment-code { display: block; margin-top: 4px; font-size: 12px; letter-spacing: .08em; opacity: .6; font-weight: 500; }
 .equipment-card.is-down .bow-art { filter: grayscale(.9); opacity: .65; }
 .equipment-card.is-down .button { opacity: .55; cursor: not-allowed; }
-
-/* ---- announcements + history ---- */
-.heading-actions{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
-.announce-list{display:grid;gap:14px;margin:14px 0 26px}
-.announce-card{border:1px solid var(--line);border-radius:14px;padding:16px 18px;background:rgba(255,255,255,.04)}
-.announce-card.is-pinned{border-color:var(--gold,#d8b45a)}
-.announce-head{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
-.announce-head h3{margin:0;font-size:18px}
-.announce-pin{font-size:10px;letter-spacing:.12em;background:var(--gold,#d8b45a);color:#1b2a1d;border-radius:20px;padding:3px 9px;font-weight:700}
-.announce-card small{opacity:.7}
-.announce-body{white-space:pre-wrap;margin:8px 0 0;line-height:1.55}
-.announce-pics{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px;margin-top:12px}
-.announce-pics img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:10px;display:block}
-.history-card{max-height:86vh;overflow:auto;width:min(100%,620px)}
-.history-filters{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 14px}
-.history-filters .chip{border:1px solid var(--line);background:transparent;color:inherit;border-radius:20px;padding:6px 14px;cursor:pointer;font:inherit;font-size:13px}
-.history-filters .chip.active{background:var(--gold,#d8b45a);color:#1b2a1d;border-color:transparent}

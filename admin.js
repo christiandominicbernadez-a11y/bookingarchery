@@ -61,10 +61,9 @@ async function fetchAllReservations() {
 
 let MERCH = [], MERCH_MISSING = false;
 let MAINT = [], EQUIP_MISSING = false;
-let ANN = [], ANN_MISSING = false;
 
 async function loadAll() {
-  const [res, bows, members, od, log, wl, mer, mnt, ann] = await Promise.all([
+  const [res, bows, members, od, log, wl, mer, mnt] = await Promise.all([
     fetchAllReservations(),
     sb.from('bows').select('*').order('id'),
     sb.from('members').select('member_id, cooldown_reset_at, full_name, pw_set_at, locked_until').order('member_id'),
@@ -72,11 +71,8 @@ async function loadAll() {
     sb.from('activity_log').select('*').order('at', { ascending: false }).limit(500),
     sb.from('waitlist').select('*'),
     sb.from('merch_items').select('*').order('created_at', { ascending: false }),
-    sb.from('maintenance_records').select('*').order('created_at', { ascending: false }),
-    sb.from('announcements').select('*').order('pinned', { ascending: false }).order('created_at', { ascending: false })
+    sb.from('maintenance_records').select('*').order('created_at', { ascending: false })
   ]);
-  ANN = ann.error ? [] : (ann.data || []);
-  ANN_MISSING = !!ann.error;
   if (res.error) throw res.error;
   if (bows.error) throw bows.error;
   if (od.error) throw od.error;
@@ -94,7 +90,7 @@ async function loadAll() {
   LOG = log.error ? [] : (log.data || []);   // the log is optional until 8-activity-log-and-borrowing.sql is run
 }
 async function reloadAndRender() {
-  try { await loadAll(); renderEquipment(); renderMerchAdmin(); renderAnnounceAdmin(); renderDates(); renderMembers(); renderCancellations(); renderBorrowing(); renderActivity(); if (currentView === 'reports') renderReports(); render(); } catch (e) { console.error(e); setLive('offline'); }
+  try { await loadAll(); renderEquipment(); renderMerchAdmin(); renderDates(); renderMembers(); renderCancellations(); renderBorrowing(); renderActivity(); if (currentView === 'reports') renderReports(); render(); } catch (e) { console.error(e); setLive('offline'); }
 }
 
 function render() {
@@ -573,9 +569,6 @@ const ACTION_TEXT = {
   reset_password: d => `Reset the password of ${who(d.member_id)}`,
   edit_name: d => `Changed the name of ${d.member_id}: "${d.old || 'none'}" to "${d.new}"`,
   bow_record: d => `${d.kind} on ${d.name}: now ${d.condition}, ${d.availability === 'Maintenance' ? 'under maintenance' : 'available'}`,
-  ann_add: d => `Posted announcement: ${d.title}`,
-  ann_edit: d => `Edited announcement: ${d.title}${d.pinned ? ' (pinned)' : ''}`,
-  ann_remove: d => `Deleted announcement: ${d.title}`,
   merch_add: d => `Added merch: ${d.name}`,
   merch_edit: d => `Edited merch: ${d.name}${d.hidden ? ' (hidden)' : ''}${d.sold_out ? ' (sold out)' : ''}`,
   merch_remove: d => `Removed merch: ${d.name}`,
@@ -588,7 +581,7 @@ const ACTION_TEXT = {
   borrow_undo_pickup: d => `Undid a pickup: ${who(d.member_id)} · ${d.bow} · ${d.date}`,
   borrow_undo_return: d => `Undid a return: ${who(d.member_id)} · ${d.bow} · ${d.date}`
 };
-const ACTION_LABEL = { cancel_reservation: 'Cancelled booking', reset_weekly_limit: 'Reset weekly limit', edit_name: 'Changed name', reset_password: 'Reset password', open_date: 'Opened date', close_date: 'Closed date', bow_record: 'Maintenance record', ann_add: 'Posted announcement', ann_edit: 'Edited announcement', ann_remove: 'Deleted announcement', merch_add: 'Added merch', merch_edit: 'Edited merch', merch_remove: 'Removed merch', add_bow: 'Added equipment', edit_bow: 'Edited equipment', remove_bow: 'Removed equipment', delete_reservations: 'Deleted data', borrow_pickup: 'Picked up', borrow_return: 'Returned', borrow_undo_pickup: 'Undid pickup', borrow_undo_return: 'Undid return' };
+const ACTION_LABEL = { cancel_reservation: 'Cancelled booking', reset_weekly_limit: 'Reset weekly limit', edit_name: 'Changed name', reset_password: 'Reset password', open_date: 'Opened date', close_date: 'Closed date', bow_record: 'Maintenance record', merch_add: 'Added merch', merch_edit: 'Edited merch', merch_remove: 'Removed merch', add_bow: 'Added equipment', edit_bow: 'Edited equipment', remove_bow: 'Removed equipment', delete_reservations: 'Deleted data', borrow_pickup: 'Picked up', borrow_return: 'Returned', borrow_undo_pickup: 'Undid pickup', borrow_undo_return: 'Undid return' };
 function who(id) { const n = nameOf(id); return n ? `${n} (${id})` : id; }
 
 // Opening or closing many dates at once becomes one line.
@@ -821,11 +814,10 @@ function show(view) {
   const tableView = view === 'dashboard' || view === 'reservations';
   document.querySelector('.table-panel').classList.toggle('hidden', !tableView);
   document.querySelector('.toolbar').classList.toggle('hidden', !tableView);
-  $('equipment-panel').classList.toggle('hidden', view !== 'equipment'); $('merch-panel').classList.toggle('hidden', view !== 'merch'); $('announce-panel').classList.toggle('hidden', view !== 'announce'); $('members-panel').classList.toggle('hidden', view !== 'members'); $('dates-panel').classList.toggle('hidden', view !== 'dates'); $('cancels-panel').classList.toggle('hidden', view !== 'cancels'); $('borrowing-panel').classList.toggle('hidden', view !== 'borrowing'); $('activity-panel').classList.toggle('hidden', view !== 'activity'); $('reports-panel').classList.toggle('hidden', view !== 'reports');
-  $('welcome-title').innerHTML = view === 'equipment' ? 'Club <em>equipment.</em>' : view === 'merch' ? 'Club <em>merch.</em>' : view === 'announce' ? 'Club <em>announcements.</em>' : view === 'members' ? 'Member <em>access.</em>' : view === 'dates' ? 'Open <em>dates.</em>' : view === 'cancels' ? 'Cancellation <em>history.</em>' : view === 'borrowing' ? 'Borrowing <em>tracker.</em>' : view === 'activity' ? 'Officer <em>activity.</em>' : view === 'reports' ? 'Club <em>reports.</em>' : 'All <em>reservations.</em>';
+  $('equipment-panel').classList.toggle('hidden', view !== 'equipment'); $('merch-panel').classList.toggle('hidden', view !== 'merch'); $('members-panel').classList.toggle('hidden', view !== 'members'); $('dates-panel').classList.toggle('hidden', view !== 'dates'); $('cancels-panel').classList.toggle('hidden', view !== 'cancels'); $('borrowing-panel').classList.toggle('hidden', view !== 'borrowing'); $('activity-panel').classList.toggle('hidden', view !== 'activity'); $('reports-panel').classList.toggle('hidden', view !== 'reports');
+  $('welcome-title').innerHTML = view === 'equipment' ? 'Club <em>equipment.</em>' : view === 'merch' ? 'Club <em>merch.</em>' : view === 'members' ? 'Member <em>access.</em>' : view === 'dates' ? 'Open <em>dates.</em>' : view === 'cancels' ? 'Cancellation <em>history.</em>' : view === 'borrowing' ? 'Borrowing <em>tracker.</em>' : view === 'activity' ? 'Officer <em>activity.</em>' : view === 'reports' ? 'Club <em>reports.</em>' : 'All <em>reservations.</em>';
   if (view === 'equipment') renderEquipment();
   if (view === 'merch') renderMerchAdmin();
-  if (view === 'announce') renderAnnounceAdmin();
   if (view === 'dates') renderDates();
   if (view === 'members') renderMembers();
   if (view === 'cancels') renderCancellations();
@@ -1019,63 +1011,3 @@ async function start() {
   }
 }
 start();
-
-
-// ---------- Announcements ----------
-function renderAnnounceAdmin() {
-  const box = $('announce-list'); if (!box) return;
-  box.replaceChildren();
-  $('announce-count-label').textContent = `${ANN.length} post${ANN.length === 1 ? '' : 's'}`;
-  $('announce-setup-note').classList.toggle('hidden', !ANN_MISSING);
-  if (!ANN.length) { const p = document.createElement('p'); p.className = 'inventory-empty'; p.textContent = ANN_MISSING ? 'The announcements table is not set up yet.' : 'No announcements yet. Post one above.'; box.appendChild(p); return; }
-  ANN.forEach(n => {
-    const row = document.createElement('div'); row.className = 'equipment-row';
-    const d = document.createElement('div'); d.className = 'equipment-details';
-    const t = document.createElement('strong'); t.textContent = n.title;
-    if (n.pinned) { const e = document.createElement('em'); e.className = 'live'; e.textContent = 'Pinned'; t.append(' ', e); }
-    const meta = document.createElement('small'); meta.textContent = `${new Date(n.created_at).toLocaleString('en-PH', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Manila' })}${n.created_by ? ' · ' + n.created_by : ''}${(n.image_paths || []).length ? ` · ${n.image_paths.length} photo${n.image_paths.length === 1 ? '' : 's'}` : ''}`;
-    const body = document.createElement('p'); body.className = 'announce-preview'; body.textContent = n.body;
-    d.append(t, meta, body);
-    if ((n.image_paths || []).length) { const pics = document.createElement('div'); pics.className = 'announce-thumbs'; n.image_paths.forEach(p => { const i = document.createElement('img'); i.src = sb.storage.from('announcements').getPublicUrl(p).data.publicUrl; i.alt = ''; pics.appendChild(i); }); d.appendChild(pics); }
-    const acts = document.createElement('div'); acts.className = 'equipment-actions';
-    const pin = document.createElement('button'); pin.className = 'row-action'; pin.type = 'button'; pin.textContent = n.pinned ? 'Unpin' : 'Pin';
-    pin.addEventListener('click', async () => { const { error } = await sb.from('announcements').update({ pinned: !n.pinned }).eq('id', n.id); if (error) return failed(error, 'Updating the announcement'); await reloadAndRender(); });
-    const del = document.createElement('button'); del.className = 'remove-bow-button'; del.type = 'button'; del.textContent = 'Delete';
-    del.addEventListener('click', async () => {
-      if (!confirm(`Delete the announcement “${n.title}”? Students will no longer see it. This cannot be undone.`)) return;
-      const { error } = await sb.from('announcements').delete().eq('id', n.id);
-      if (error) return failed(error, 'Deleting the announcement');
-      if ((n.image_paths || []).length) await sb.storage.from('announcements').remove(n.image_paths).catch(() => {});
-      await reloadAndRender(); toast('Announcement deleted.');
-    });
-    acts.append(pin, del);
-    row.append(d, acts); box.appendChild(row);
-  });
-}
-
-$('announce-form').addEventListener('submit', async event => {
-  event.preventDefault();
-  const msg = $('announce-message'); msg.textContent = '';
-  const title = $('announce-title').value.trim(), body = $('announce-body').value.trim();
-  if (!title || !body) { msg.textContent = 'Please type a title and a message.'; return; }
-  const files = [...$('announce-photos').files];
-  if (files.length > 4) { msg.textContent = 'You can add up to 4 photos.'; return; }
-  const button = $('announce-save'); button.disabled = true;
-  const uploaded = [];
-  try {
-    for (const f of files) {
-      const blob = await shrinkImage(f, 1200);
-      const path = `${crypto.randomUUID()}.jpg`;
-      const up = await sb.storage.from('announcements').upload(path, blob, { contentType: 'image/jpeg', upsert: false });
-      if (up.error) throw up.error;
-      uploaded.push(path);
-    }
-    const { error } = await sb.from('announcements').insert({ title, body, image_paths: uploaded, pinned: $('announce-pinned').checked });
-    if (error) throw error;
-    $('announce-form').reset();
-    await reloadAndRender(); toast('Announcement posted. Students can see it now.');
-  } catch (err) {
-    if (uploaded.length) sb.storage.from('announcements').remove(uploaded).catch(() => {});
-    console.error(err); msg.textContent = err && err.message ? err.message : 'Could not post. Check your connection and try again.';
-  } finally { button.disabled = false; }
-});
