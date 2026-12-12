@@ -109,7 +109,7 @@ async function loadOpenDates() {
 }
 
 async function refreshData() {
-  await Promise.all([loadBows(), loadBooked(), loadMine(), loadOpenDates(), loadWaitlist(), loadNotes()]);
+  await Promise.all([loadBows(), loadBooked(), loadMine(), loadOpenDates(), loadWaitlist(), loadNotes(), loadAnnouncements()]);
 }
 
 function renderAll() {
@@ -944,6 +944,7 @@ function weekRange(d) {
 }
 
 function renderDashboard() {
+  renderAnnouncements();
   const memberId = currentMember();
   byId("welcome-id").textContent = MY_NAME || memberId || "Archer";
   const all = RESERVATIONS.slice();
@@ -992,46 +993,118 @@ function renderDashboard() {
 
   const list = byId("my-reservations");
   list.replaceChildren();
-  if (!all.length) {
+  // Only current bookings stay on the dashboard: soonest first. Everything else lives in "Booking history".
+  const current = all.filter(item => ["Reserved", "Picked up", "Overdue"].includes(reservationState(item)))
+    .sort((a, b) => a.date.localeCompare(b.date) || a.timeSlot.localeCompare(b.timeSlot));
+  if (!current.length) {
     const empty = document.createElement("p");
     empty.className = "muted";
-    empty.textContent = "Your reservations will appear here once you book equipment.";
+    empty.textContent = all.length ? "No upcoming bookings. Your past bookings are in Booking history." : "Your reservations will appear here once you book equipment.";
     list.appendChild(empty);
     return;
   }
+  current.forEach(item => list.appendChild(reservationCard(item)));
+}
 
-  all.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).forEach(item => {
-    const bow = BOWS.find(entry => entry.id === Number(item.bowId));
+function reservationCard(item) {
+  const bow = BOWS.find(entry => entry.id === Number(item.bowId));
+  const card = document.createElement("article");
+  card.className = "reservation-card";
+  const title = document.createElement("strong");
+  title.textContent = bow ? bow.name : (item.bowName || "Removed bow");
+  const date = document.createElement("p");
+  date.textContent = shortDate(item.date);
+  const slot = document.createElement("p");
+  slot.textContent = slotLabel(item.timeSlot);
+  const status = document.createElement("p");
+  const state = reservationState(item);
+  status.textContent = state;
+  status.className = "res-state res-" + state.toLowerCase().replace(" ", "-");
+  card.append(title, date, slot, status);
+  if ((state === "Reserved" || state === "Picked up") && item.passToken) {
+    const pass = document.createElement("button");
+    pass.textContent = "Show QR pass";
+    pass.type = "button";
+    pass.className = "pass-button";
+    pass.addEventListener("click", () => showPass(item));
+    card.appendChild(pass);
+  }
+  if (state === "Reserved" && item.date >= localDateString()) {
+    const cancel = document.createElement("button");
+    cancel.textContent = "Cancel";
+    cancel.type = "button";
+    cancel.addEventListener("click", () => cancelReservation(item.id));
+    card.appendChild(cancel);
+  }
+  return card;
+}
+
+// ---------- Booking history ----------
+let historyFilter = "All";
+function renderHistory() {
+  const chips = byId("history-filters");
+  chips.replaceChildren();
+  ["All", "Completed", "Cancelled", "Missed", "Upcoming"].forEach(name => {
+    const b = document.createElement("button");
+    b.type = "button"; b.textContent = name; b.className = "chip" + (historyFilter === name ? " active" : "");
+    b.addEventListener("click", () => { historyFilter = name; renderHistory(); });
+    chips.appendChild(b);
+  });
+  const group = state => ({ Returned: "Completed", "Picked up": "Completed", Cancelled: "Cancelled", Missed: "Missed", Overdue: "Completed", Reserved: "Upcoming" }[state]);
+  const rows = RESERVATIONS.slice()
+    .sort((a, b) => b.date.localeCompare(a.date) || b.timeSlot.localeCompare(a.timeSlot))
+    .filter(item => historyFilter === "All" || group(reservationState(item)) === historyFilter);
+  const list = byId("history-list");
+  list.replaceChildren();
+  if (!rows.length) { const p = document.createElement("p"); p.className = "muted"; p.textContent = "Nothing here yet."; list.appendChild(p); return; }
+  rows.forEach(item => list.appendChild(reservationCard(item)));
+}
+function openHistory() { historyFilter = "All"; renderHistory(); byId("history-modal").classList.remove("hidden"); }
+function closeHistory() { byId("history-modal").classList.add("hidden"); }
+
+// ---------- Announcements ----------
+let ANNOUNCEMENTS = [], announceAll = false;
+async function loadAnnouncements() {
+  if (!sb) return;
+  const { data, error } = await sb.from("announcements")
+    .select("id, title, body, image_paths, pinned, created_at")
+    .order("pinned", { ascending: false }).order("created_at", { ascending: false }).limit(50);
+  ANNOUNCEMENTS = error ? [] : (data || []);
+}
+function renderAnnouncements() {
+  const section = byId("announce-section");
+  if (!section) return;
+  section.classList.toggle("hidden", !ANNOUNCEMENTS.length);
+  const list = byId("announce-list");
+  list.replaceChildren();
+  const shown = announceAll ? ANNOUNCEMENTS : ANNOUNCEMENTS.slice(0, 3);
+  shown.forEach(item => {
     const card = document.createElement("article");
-    card.className = "reservation-card";
-    const title = document.createElement("strong");
-    title.textContent = bow ? bow.name : (item.bowName || "Removed bow");
-    const date = document.createElement("p");
-    date.textContent = shortDate(item.date);
-    const slot = document.createElement("p");
-    slot.textContent = slotLabel(item.timeSlot);
-    const status = document.createElement("p");
-    const state = reservationState(item);
-    status.textContent = state;
-    status.className = "res-state res-" + state.toLowerCase().replace(" ", "-");
-    card.append(title, date, slot, status);
-    if ((state === "Reserved" || state === "Picked up") && item.passToken) {
-      const pass = document.createElement("button");
-      pass.textContent = "Show QR pass";
-      pass.type = "button";
-      pass.className = "pass-button";
-      pass.addEventListener("click", () => showPass(item));
-      card.appendChild(pass);
-    }
-    if (state === "Reserved" && item.date >= localDateString()) {
-      const cancel = document.createElement("button");
-      cancel.textContent = "Cancel";
-      cancel.type = "button";
-      cancel.addEventListener("click", () => cancelReservation(item.id));
-      card.appendChild(cancel);
+    card.className = "announce-card" + (item.pinned ? " is-pinned" : "");
+    const head = document.createElement("div"); head.className = "announce-head";
+    const title = document.createElement("h3"); title.textContent = item.title;
+    if (item.pinned) { const pin = document.createElement("span"); pin.className = "announce-pin"; pin.textContent = "PINNED"; head.appendChild(pin); }
+    head.appendChild(title);
+    const when = document.createElement("small");
+    when.textContent = new Date(item.created_at).toLocaleDateString("en-PH", { dateStyle: "medium", timeZone: "Asia/Manila" });
+    const body = document.createElement("p"); body.className = "announce-body"; body.textContent = item.body;
+    card.append(head, when, body);
+    if ((item.image_paths || []).length && sb) {
+      const pics = document.createElement("div"); pics.className = "announce-pics";
+      item.image_paths.forEach(path => {
+        const url = sb.storage.from("announcements").getPublicUrl(path).data.publicUrl;
+        const a = document.createElement("a"); a.href = url; a.target = "_blank"; a.rel = "noopener noreferrer";
+        const img = document.createElement("img"); img.src = url; img.alt = "Photo for " + item.title; img.loading = "lazy";
+        img.onerror = () => a.remove();
+        a.appendChild(img); pics.appendChild(a);
+      });
+      card.appendChild(pics);
     }
     list.appendChild(card);
   });
+  const more = byId("announce-more");
+  more.classList.toggle("hidden", ANNOUNCEMENTS.length <= 3);
+  more.textContent = announceAll ? "Show fewer" : `Show all (${ANNOUNCEMENTS.length}) →`;
 }
 
 function renderEquipment() {
@@ -1197,6 +1270,10 @@ document.addEventListener("DOMContentLoaded", () => {
     if (event.target === byId("reservation-modal")) closeReservation();
   });
 
+  byId("open-history").addEventListener("click", openHistory);
+  byId("close-history").addEventListener("click", closeHistory);
+  byId("history-modal").addEventListener("click", e => { if (e.target === byId("history-modal")) closeHistory(); });
+  byId("announce-more").addEventListener("click", () => { announceAll = !announceAll; renderAnnouncements(); });
   document.querySelectorAll("[data-page]").forEach(button => {
     button.addEventListener("click", event => {
       event.preventDefault();
