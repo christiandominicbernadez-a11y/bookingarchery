@@ -657,3 +657,13 @@ input[type="date"] { color-scheme: dark; }
 /* Bow photos fill the whole card picture (the photos are square, so nothing is cropped or boxed in) */
 .equipment-card .bow-art { height: auto; aspect-ratio: 1 / 1; }
 .equipment-card .bow-photo { object-fit: cover; }
+
+/* announcement photos: whole picture + blurred copy behind it */
+.announce-pics { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+.announce-pic { position: relative; display: flex; justify-content: center; overflow: hidden; border-radius: 12px; background: #0b1712; cursor: zoom-in; }
+.announce-pic::before { content: ""; position: absolute; inset: -30px; background: var(--pic) center / cover no-repeat; filter: blur(24px) brightness(.45); }
+.announce-pics img { position: relative; width: auto; max-width: 100%; height: auto; max-height: 520px; aspect-ratio: auto; object-fit: contain; border-radius: 0; }
+.photo-viewer { position: fixed; inset: 0; z-index: 10000; background: rgba(0,0,0,.9); display: flex; align-items: center; justify-content: center; padding: 16px; cursor: zoom-out; }
+.photo-viewer.hidden { display: none; }
+.photo-viewer img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 8px; }
+.photo-viewer-close { position: absolute; top: 14px; right: 18px; background: transparent; border: 0; color: #fff; font-size: 40px; line-height: 1; cursor: pointer; }

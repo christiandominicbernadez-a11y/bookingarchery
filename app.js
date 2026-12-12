@@ -1082,6 +1082,14 @@ async function loadAnnouncements() {
     .order("pinned", { ascending: false }).order("created_at", { ascending: false }).limit(50);
   ANNOUNCEMENTS = error ? [] : (data || []);
 }
+function openPhoto(url, alt) {
+  const box = byId("photo-viewer");
+  const img = byId("photo-viewer-img");
+  img.src = url; img.alt = alt || "";
+  box.classList.remove("hidden");
+}
+function closePhoto() { byId("photo-viewer").classList.add("hidden"); byId("photo-viewer-img").removeAttribute("src"); }
+
 function announceCards(list, items) {
   list.replaceChildren();
   items.forEach(item => {
@@ -1099,9 +1107,11 @@ function announceCards(list, items) {
       const pics = document.createElement("div"); pics.className = "announce-pics";
       item.image_paths.forEach(path => {
         const url = sb.storage.from("announcements").getPublicUrl(path).data.publicUrl;
-        const a = document.createElement("a"); a.href = url; a.target = "_blank"; a.rel = "noopener noreferrer";
+        const a = document.createElement("a"); a.href = url; a.className = "announce-pic"; a.target = "_blank"; a.rel = "noopener noreferrer";
+        a.style.setProperty("--pic", `url("${url}")`);
         const img = document.createElement("img"); img.src = url; img.alt = "Photo for " + item.title; img.loading = "lazy";
         img.onerror = () => a.remove();
+        a.addEventListener("click", event => { event.preventDefault(); openPhoto(url, img.alt); });
         a.appendChild(img); pics.appendChild(a);
       });
       card.appendChild(pics);
@@ -1286,6 +1296,8 @@ document.addEventListener("DOMContentLoaded", () => {
     if (event.target === byId("reservation-modal")) closeReservation();
   });
 
+  byId("photo-viewer").addEventListener("click", closePhoto);
+  document.addEventListener("keydown", e => { if (e.key === "Escape") closePhoto(); });
   byId("open-history").addEventListener("click", openHistory);
   byId("close-history").addEventListener("click", closeHistory);
   byId("history-modal").addEventListener("click", e => { if (e.target === byId("history-modal")) closeHistory(); });
