@@ -2,7 +2,7 @@
 // Cache of the site files, so the app opens even with a weak connection.
 // Network first: when online you always get the newest version; the cache is only a fallback.
 const CACHE = "csuac-shell-v1";
-const SHELL = ["index.html", "style.css", "app.js", "config.js", "manifest.webmanifest", "assets/icon-192.png", "assets/CSU_-_AC_Emblem.png"];
+const SHELL = ["index.html", "style.css", "app.js", "config.js", "manifest.webmanifest", "icon-192.png", "CSU_-_AC_Emblem.png"];
 
 self.addEventListener("install", event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(SHELL)).catch(() => {}).then(() => self.skipWaiting()));
@@ -29,8 +29,8 @@ self.addEventListener("push", event => {
   try { data = event.data ? event.data.json() : {}; } catch { data = { body: event.data && event.data.text() }; }
   event.waitUntil(self.registration.showNotification(data.title || "CSU Archery Club", {
     body: data.body || "A slot may have opened up.",
-    icon: "assets/CSU_-_AC_Emblem.png",
-    badge: "assets/CSU_-_AC_Emblem.png",
+    icon: "CSU_-_AC_Emblem.png",
+    badge: "CSU_-_AC_Emblem.png",
     tag: "slot-open",
     renotify: true,
     data: { url: data.url || "/" }

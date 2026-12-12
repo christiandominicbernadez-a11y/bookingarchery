@@ -6,8 +6,8 @@
 // Bow pictures: the wooden bow is used for PVC bows and the metallic gold bow for Recurve bows.
 // To give one bow its own picture, add an "image" field to it (and optionally "imageBg").
 const BOW_IMAGES = {
-  PVC:     { src: "assets/pvc-bow.jpg",     bg: "#013306" },
-  Recurve: { src: "assets/recurve-bow.jpg", bg: "#012c08" }
+  PVC:     { src: "pvc-bow.jpg",     bg: "#013306" },
+  Recurve: { src: "recurve-bow.jpg", bg: "#012c08" }
 };
 function bowPicture(bow) {
   const preset = BOW_IMAGES[bow && bow.type] || BOW_IMAGES.PVC;
@@ -471,7 +471,7 @@ function renderWaitlist() {
     // while the page is open and push is not handling it, show a browser notification too
     if (!SHOWN_NOTES.has(n.id)) {
       SHOWN_NOTES.add(n.id);
-      if (!PUSH_ACTIVE && "Notification" in window && Notification.permission === "granted") { try { new Notification(n.title, { body: n.body, icon: "assets/CSU_-_AC_Emblem.png" }); } catch {} }
+      if (!PUSH_ACTIVE && "Notification" in window && Notification.permission === "granted") { try { new Notification(n.title, { body: n.body, icon: "CSU_-_AC_Emblem.png" }); } catch {} }
     }
   });
   if (NOTES.length) {
