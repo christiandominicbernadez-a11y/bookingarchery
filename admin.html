@@ -16,6 +16,7 @@
       <button class="side-link" data-view="reservations"><span>▦</span> Reservations</button>
       <button class="side-link" data-view="borrowing"><span>⇄</span> Borrowing</button>
       <button class="side-link" data-view="equipment"><span>⌁</span> Equipment</button>
+      <button class="side-link" data-view="announce"><span>✉</span> Announcements</button>
       <button class="side-link" data-view="merch"><span>◈</span> Merch</button>
       <button class="side-link" data-view="dates"><span>◫</span> Open Dates</button>
       <button class="side-link" data-view="cancels"><span>⊘</span> Cancellations</button>
@@ -56,6 +57,21 @@
           <button type="submit" class="add-bow-button">＋ Add bow</button>
         </form>
         <div id="equipment-list" class="equipment-list"></div>
+      </section>
+      <section class="secondary-panel hidden" id="announce-panel">
+        <div class="panel-heading"><div><span class="panel-icon">✉</span><h2>Announcements</h2></div><span id="announce-count-label">0 posts</span></div>
+        <p class="inventory-help">Posts appear on every student's dashboard. Only officers can post or delete. Add up to 4 photos per post.</p>
+        <p id="announce-setup-note" class="inventory-help hidden"><strong>Not set up yet:</strong> run <code>13-announcements.sql</code> in the Supabase SQL Editor, then reload this page.</p>
+        <form id="announce-form" class="add-bow-form">
+          <label class="wide-field">Title<input id="announce-title" type="text" maxlength="120" required placeholder="e.g. Practice moved to Saturday"></label>
+          <label class="wide-field">Message<textarea id="announce-body" rows="4" maxlength="3000" required placeholder="Write the announcement…"></textarea></label>
+          <label class="wide-field">Photos (optional, up to 4)<input id="announce-photos" type="file" accept="image/jpeg,image/png,image/webp" multiple></label>
+          <label class="wide-field">Where should it show?<select id="announce-placement"><option value="both">Dashboard and Announcements tab</option><option value="dashboard">Dashboard only</option><option value="tab">Announcements tab only</option></select></label>
+          <label class="merch-check"><input id="announce-pinned" type="checkbox"> Pin to the top</label>
+          <div class="wide-field merch-buttons"><button type="submit" id="announce-save" class="add-bow-button">Post announcement</button></div>
+          <p id="announce-message" class="wide-field merch-error" role="status"></p>
+        </form>
+        <div id="announce-list" class="equipment-list"></div>
       </section>
       <section class="secondary-panel hidden" id="merch-panel">
         <div class="panel-heading"><div><span class="panel-icon">◈</span><h2>Merch</h2></div><span id="merch-count-label">0 items</span></div>
