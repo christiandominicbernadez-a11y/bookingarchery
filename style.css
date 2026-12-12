@@ -616,3 +616,7 @@ input[type="date"] { color-scheme: dark; }
 .merch-card.is-sold-out .merch-photo img { filter: grayscale(.8); opacity: .7; }
 .merch-empty { margin: 40px 0; text-align: center; font-size: 18px; opacity: .8; }
 .merch-empty.hidden { display: none; }
+
+.equipment-code { display: block; margin-top: 4px; font-size: 12px; letter-spacing: .08em; opacity: .6; font-weight: 500; }
+.equipment-card.is-down .bow-art { filter: grayscale(.9); opacity: .65; }
+.equipment-card.is-down .button { opacity: .55; cursor: not-allowed; }

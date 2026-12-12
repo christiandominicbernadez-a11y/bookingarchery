@@ -67,7 +67,9 @@ function fromRow(row) {
 }
 
 async function loadBows() {
-  const { data, error } = await sb.from("bows").select("*").order("id");
+  let { data, error } = await sb.from("bows")
+    .select("id, name, type, weight, location, description, created_at, equipment_code, condition, availability, bookable").order("id");
+  if (error) ({ data, error } = await sb.from("bows").select("id, name, type, weight, location, description, created_at").order("id"));   // before SQL 12 is run
   if (error) throw error;
   BOWS = data;
 }
@@ -370,6 +372,7 @@ async function joinWaitlist(date, slot) {
       too_many: "You can be on up to 5 waiting lists at once. Leave one first.",
       already_listed: "You are already on the waiting list for this time.",
       closed_date: "This date is no longer open for booking.",
+      bow_unavailable: "This bow is out of service right now.",
       not_member: "This ID is not on the CSU-AC member access list."
     }[r.code];
     if (!r.ok) { showMessage("reservation-message", text || "Could not join the waiting list.", "error"); if (r.code === "slot_free") await loadBooked(); }
@@ -785,8 +788,13 @@ function signOut() {
   showScreen("login-screen");
 }
 
+// A bow is unavailable only when SQL 12 says so (older databases have no such column).
+const bowUnavailable = bow => bow && bow.bookable === false;
+const bowUnavailableText = bow => bow.condition === "Damaged" ? "Damaged. Not bookable" : "Under maintenance. Not bookable";
+
 function openReservation(bowId) {
   const bow = BOWS.find(item => item.id === Number(bowId));
+  if (bow && bowUnavailable(bow)) { alert(`${bow.name} cannot be booked right now (${bowUnavailableText(bow).toLowerCase()}). Please choose another bow.`); return; }
   if (!bow) { alert("This bow is no longer available. Refresh the page and choose another bow."); renderEquipment(); return; }
   selectedBowId = bow.id;
   byId("selected-bow-id").value = bow.id;
@@ -860,6 +868,8 @@ async function makeReservation(event) {
         showMessage("reservation-message", "Someone just reserved this bow for that time. Choose another slot or bow.", "error");
       } else if (result.code === "not_member") {
         showMessage("reservation-message", "This ID is not on the member list anymore. Please sign in again.", "error");
+      } else if (result.code === "bow_unavailable") {
+        showMessage("reservation-message", "This bow was just taken out of service (damaged or under maintenance). Please choose another bow.", "error");
       } else if (result.code === "past_date" || result.code === "closed_date") {
         showMessage("reservation-message", "That date is not open for booking. Choose a date marked with a dot.", "error");
       } else {
@@ -1059,11 +1069,14 @@ function renderEquipment() {
     const dot = document.createElement("i");
     dot.className = `dot ${isReservedNow ? "reserved-dot" : "available-dot"}`;
     const status = document.createElement("span");
-    status.textContent = isReservedNow ? "Reserved today" : "Available";
+    const down = bowUnavailable(bow);
+    if (down) dot.className = "dot reserved-dot";
+    status.textContent = down ? bowUnavailableText(bow) : (isReservedNow ? "Reserved today" : "Available");
     availability.append(dot, status);
 
     const title = document.createElement("h3");
     title.textContent = bow.name;
+    if (bow.equipment_code) { const code = document.createElement("small"); code.className = "equipment-code"; code.textContent = bow.equipment_code; title.appendChild(code); }
     const description = document.createElement("p");
     description.textContent = bow.description;
 
@@ -1086,7 +1099,8 @@ function renderEquipment() {
     const button = document.createElement("button");
     button.className = "button button-outline";
     button.type = "button";
-    button.textContent = "Reserve this bow  →";
+    button.textContent = bowUnavailable(bow) ? "Not available right now" : "Reserve this bow  →";
+    if (bowUnavailable(bow)) { button.disabled = true; card.classList.add("is-down"); }
     button.addEventListener("click", () => openReservation(bow.id));
 
     info.append(availability, title, description, meta, button);

@@ -42,12 +42,16 @@
       </section>
       <section class="secondary-panel hidden" id="equipment-panel">
         <div class="panel-heading"><div><span class="panel-icon">⌁</span><h2>Manage bookable bows</h2></div><span id="equipment-count-label">10 bows</span></div>
+        <p id="equipment-setup-note" class="inventory-help hidden"><strong>Not set up yet:</strong> run <code>12-equipment-management.sql</code> in the Supabase SQL Editor, then reload this page.</p>
+        <p class="inventory-help">Each bow has a unique ID, a condition and a maintenance history. A bow that is Damaged or Under maintenance cannot be booked. Put a printed QR label on every bow: scanning it shows its condition and history. <button type="button" class="row-action" id="print-qr-all">Print QR labels</button></p>
         <p class="inventory-help">Add new bows to make them available to members, or remove bows that should no longer be bookable. Existing reservation history is preserved.</p>
         <form id="add-bow-form" class="add-bow-form">
           <label>Bow name<input id="bow-name" type="text" placeholder="e.g. Recurve 11" required maxlength="60"></label>
           <label>Bow type<input id="bow-type" type="text" placeholder="e.g. Recurve, PVC, Compound" required maxlength="40"></label>
           <label>Draw weight<input id="bow-weight" type="text" placeholder="e.g. 28–40 lbs" required maxlength="40"></label>
           <label>Location<input id="bow-location" type="text" placeholder="e.g. Equipment Room A" required maxlength="80"></label>
+          <label>Equipment ID (optional)<input id="bow-code" type="text" placeholder="Auto: BOW-011" maxlength="30"></label>
+          <label>Purchase date (optional)<input id="bow-purchase-new" type="date"></label>
           <label class="wide-field">Description (optional)<input id="bow-description" type="text" placeholder="Short description for members" maxlength="180"></label>
           <button type="submit" class="add-bow-button">＋ Add bow</button>
         </form>
@@ -129,8 +133,41 @@
     </div>
   </div>
 
+  <div id="bow-modal" class="scan-modal hidden" role="dialog" aria-modal="true" aria-label="Condition and maintenance">
+    <div class="scan-card-wrap bow-wrap">
+      <button class="scan-close" id="close-bow" aria-label="Close">×</button>
+      <h2 id="bow-modal-title">Bow</h2>
+      <p id="bow-usage" class="members-note"></p>
+      <div class="bow-qr-row"><img id="bow-qr" alt="QR code for this bow" width="120" height="120"><button type="button" class="row-action" id="print-qr-one">Print this QR label</button></div>
+      <form id="bow-details-form" class="bow-form">
+        <h3>Condition</h3>
+        <label>Condition<select id="bow-condition"><option>Good</option><option>Fair</option><option>Damaged</option></select></label>
+        <label>Availability<select id="bow-availability"><option value="Available">Available</option><option value="Maintenance">Under maintenance (cannot be booked)</option></select></label>
+        <label>Purchase date<input id="bow-purchase" type="date"></label>
+        <label>Notes (officers only)<input id="bow-notes" type="text" maxlength="500"></label>
+        <button type="submit" class="add-bow-button">Save condition</button>
+        <p id="bow-save-message" class="merch-error"></p>
+      </form>
+      <form id="bow-record-form" class="bow-form">
+        <h3>Add a record</h3>
+        <label>Type<select id="rec-kind"><option>Inspection</option><option>Damage report</option><option>Repair</option><option>Note</option></select></label>
+        <label>What was found or done<input id="rec-description" type="text" maxlength="1000" placeholder="e.g. Limb has a crack near the riser" required></label>
+        <div id="rec-inspection-fields" class="bow-two"><label>Inspected on<input id="rec-date" type="date"></label><label>Next inspection due<input id="rec-next" type="date"></label></div>
+        <label id="rec-photo-wrap">Photo (optional)<input id="rec-photo" type="file" accept="image/jpeg,image/png,image/webp"></label>
+        <div class="bow-two"><label>Set condition<select id="rec-condition"><option value="">Keep as is</option><option>Good</option><option>Fair</option><option>Damaged</option></select></label>
+        <label>Set availability<select id="rec-availability"><option value="">Keep as is</option><option value="Available">Available</option><option value="Maintenance">Under maintenance</option></select></label></div>
+        <button type="submit" id="rec-save" class="add-bow-button">Save record</button>
+        <p id="rec-message" class="merch-error"></p>
+      </form>
+      <h3>History</h3>
+      <div id="bow-records"></div>
+    </div>
+  </div>
+  <div id="qr-print" class="qr-print" aria-hidden="true"></div>
+
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.3/dist/umd/supabase.js"></script>
   <script src="config.js"></script>
   <script src="vendor/jsQR.js"></script>
+  <script src="vendor/qrcode.js"></script>
   <script src="admin.js"></script>
 </body></html>

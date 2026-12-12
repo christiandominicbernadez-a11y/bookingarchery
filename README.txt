@@ -102,3 +102,8 @@ SECURITY NOTES
  - Member IDs and the officer login are no longer stored in the website code.
  - Students sign in with their member ID only, so anyone who knows an ID can use it.
    If that becomes a problem, add a PIN per member.
+
+EQUIPMENT MANAGEMENT (needs 12-equipment-management.sql)
+- Every bow has an ID (BOW-001...), a condition (Good/Fair/Damaged), availability (Available/Under maintenance), inspection dates, a borrow counter and maintenance records with photos.
+- A Damaged or Under maintenance bow cannot be booked or joined on the waiting list. Existing reservations stay: cancel them from Reservations.
+- Officer > Equipment > "Condition & maintenance". "Print QR labels" prints a QR for each bow; scanning it in Borrowing > Scan shows its condition and history.

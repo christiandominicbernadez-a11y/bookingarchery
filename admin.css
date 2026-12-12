@@ -319,3 +319,32 @@ tbody tr:hover { background: rgba(61,220,106,.06); }
 .merch-badges em.live{background:#d9efdf;color:#247045}
 .merch-actions{display:flex;gap:8px;flex-wrap:wrap}
 .row-action.danger{color:#9d4035;border-color:#e3b5ad}
+
+.equipment-row.is-down{opacity:.9;border-left:3px solid #c9574a}
+.bow-code{font-size:11px;font-weight:600;letter-spacing:.08em;color:var(--green);margin-left:6px}
+.bow-badges{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.bow-badges em{font-style:normal;font-size:11px;background:rgba(255,255,255,.08);color:inherit;border-radius:20px;padding:3px 9px}
+.bow-badges em.live{background:#d9efdf;color:#247045}.bow-badges em.warn{background:#f6ecc9;color:#7a5d10}.bow-badges em.bad{background:#f6e3df;color:#9b4b40}.bow-badges em.muted{opacity:.7}
+.equipment-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.bow-wrap{width:min(100%,640px)}
+.bow-wrap h3{margin:18px 0 8px;font-size:15px;color:var(--green)}
+.bow-form{display:grid;gap:10px}
+.bow-form label{display:grid;gap:5px;font-size:13px}
+.bow-form input,.bow-form select{width:100%;box-sizing:border-box;padding:10px 12px;border-radius:8px;border:1px solid var(--line);background:transparent;color:inherit;font:inherit}
+.bow-form select option{color:#111}
+.bow-two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.bow-qr-row{display:flex;align-items:center;gap:14px;margin:8px 0}
+.bow-qr-row img{background:#fff;padding:6px;border-radius:8px}
+.rec-item{border-top:1px solid var(--line);padding:12px 0}
+.rec-head{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.rec-head small{opacity:.7;margin-left:auto}
+.rec-status{font-style:normal;font-size:11px;border-radius:20px;padding:3px 9px}.rec-status.live{background:#d9efdf;color:#247045}.rec-status.warn{background:#f6ecc9;color:#7a5d10}
+.rec-item p{margin:6px 0;font-size:14px}
+.rec-photo{max-width:160px;border-radius:8px;display:block;margin-top:6px}
+.qr-print{display:none}
+@media print{
+  body.printing-qr > *:not(.qr-print){display:none!important}
+  body.printing-qr .qr-print{display:grid!important;grid-template-columns:repeat(3,1fr);gap:14px;padding:10px;color:#000;background:#fff}
+  .qr-label{border:1px solid #000;padding:10px;text-align:center;break-inside:avoid;display:flex;flex-direction:column;align-items:center;gap:4px}
+  .qr-label img{width:150px;height:150px}
+}

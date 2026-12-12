@@ -60,16 +60,18 @@ async function fetchAllReservations() {
 }
 
 let MERCH = [], MERCH_MISSING = false;
+let MAINT = [], EQUIP_MISSING = false;
 
 async function loadAll() {
-  const [res, bows, members, od, log, wl, mer] = await Promise.all([
+  const [res, bows, members, od, log, wl, mer, mnt] = await Promise.all([
     fetchAllReservations(),
     sb.from('bows').select('*').order('id'),
     sb.from('members').select('member_id, cooldown_reset_at, full_name, pw_set_at, locked_until').order('member_id'),
     sb.from('open_dates').select('date'),
     sb.from('activity_log').select('*').order('at', { ascending: false }).limit(500),
     sb.from('waitlist').select('*'),
-    sb.from('merch_items').select('*').order('created_at', { ascending: false })
+    sb.from('merch_items').select('*').order('created_at', { ascending: false }),
+    sb.from('maintenance_records').select('*').order('created_at', { ascending: false })
   ]);
   if (res.error) throw res.error;
   if (bows.error) throw bows.error;
@@ -80,6 +82,8 @@ async function loadAll() {
   if (members.error) throw members.error;
   MEMBERS = members.data || [];
   MEMBER_TOTAL = MEMBERS.length;
+  MAINT = mnt.error ? [] : (mnt.data || []);   // optional until 12-equipment-management.sql is run
+  EQUIP_MISSING = !!mnt.error;
   MERCH = mer.error ? [] : (mer.data || []);
   MERCH_MISSING = !!mer.error;   // merch is optional until 11-merch.sql is run
   WAIT = wl.error ? [] : (wl.data || []).filter(w => w.status === 'Waiting' || w.status === 'Notified');
@@ -131,16 +135,40 @@ function render() {
   });
 }
 
+// ---------- Equipment: condition, maintenance, QR ----------
+const addDaysTo = (iso, n) => { const d = new Date(iso + 'T00:00:00'); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; };
+const bowCode = b => b.equipment_code || `BOW-${String(b.id).padStart(3, '0')}`;
+const bowUsage = b => ALL.filter(r => r.bowId === b.id && r.pickedUpAt).length;
+const bowDown = b => b.bookable === false || b.condition === 'Damaged' || b.availability === 'Maintenance';
+function inspectionState(b) {
+  if (!b.next_inspection_due) return b.last_inspection ? { text: `Inspected ${b.last_inspection}`, cls: '' } : { text: 'No inspection recorded', cls: 'muted' };
+  const late = b.next_inspection_due < today();
+  return { text: late ? `Inspection overdue (was due ${b.next_inspection_due})` : `Next inspection ${b.next_inspection_due}`, cls: late ? 'bad' : '' };
+}
+const bowQrUrl = b => { const q = qrcode(0, 'M'); q.addData(`CSUAC-BOW:${bowCode(b)}`); q.make(); return q.createDataURL(8, 4); };
+
 function renderEquipment() {
   const box = $('equipment-list'); box.replaceChildren();
   $('equipment-count-label').textContent = `${BOWS.length} bow${BOWS.length === 1 ? '' : 's'}`;
+  $('equipment-setup-note').classList.toggle('hidden', !EQUIP_MISSING);
   if (!BOWS.length) { const empty = document.createElement('p'); empty.className = 'inventory-empty'; empty.textContent = 'No bows in the bookable inventory. Use the form above to add equipment.'; box.appendChild(empty); return; }
   BOWS.forEach(b => {
-    const row = document.createElement('div'); row.className = 'equipment-row';
+    const row = document.createElement('div'); row.className = 'equipment-row' + (bowDown(b) ? ' is-down' : '');
     const details = document.createElement('div'); details.className = 'equipment-details';
     const name = document.createElement('strong'); name.textContent = b.name;
+    const code = document.createElement('span'); code.className = 'bow-code'; code.textContent = bowCode(b); name.append(' ', code);
     const detail = document.createElement('small'); detail.textContent = `${b.type} · ${b.weight} · ${b.location}`;
-    details.append(name, detail);
+    const badges = document.createElement('span'); badges.className = 'bow-badges';
+    const badge = (text, cls) => { const x = document.createElement('em'); x.textContent = text; if (cls) x.className = cls; badges.appendChild(x); };
+    if (!EQUIP_MISSING) {
+      badge(b.condition || 'Good', (b.condition || 'Good') === 'Good' ? 'live' : (b.condition === 'Damaged' ? 'bad' : 'warn'));
+      badge(b.availability === 'Maintenance' ? 'Under maintenance' : 'Available', b.availability === 'Maintenance' ? 'bad' : 'live');
+      const ins = inspectionState(b); badge(ins.text, ins.cls);
+      badge(`Borrowed ${bowUsage(b)}×`, '');
+    }
+    details.append(name, detail, badges);
+    const actions = document.createElement('div'); actions.className = 'equipment-actions';
+    if (!EQUIP_MISSING) { const more = document.createElement('button'); more.className = 'row-action'; more.type = 'button'; more.textContent = 'Condition & maintenance'; more.addEventListener('click', () => openBow(b.id)); actions.appendChild(more); }
     const remove = document.createElement('button'); remove.className = 'remove-bow-button'; remove.textContent = 'Remove';
     remove.addEventListener('click', async () => {
       if (!confirm(`Remove “${b.name}” from the bookable equipment list? Existing reservation history will be kept, but members will no longer be able to book this bow.`)) return;
@@ -148,11 +176,126 @@ function renderEquipment() {
       if (error) return failed(error, 'Removing the bow');
       await reloadAndRender();
     });
-    row.append(details, remove); box.appendChild(row);
+    actions.appendChild(remove);
+    row.append(details, actions); box.appendChild(row);
   });
 }
 
+let OPEN_BOW = null;
+function openBow(id) {
+  const b = BOWS.find(x => x.id === id); if (!b) return;
+  OPEN_BOW = id;
+  $('bow-modal-title').textContent = `${b.name} · ${bowCode(b)}`;
+  $('bow-qr').src = bowQrUrl(b);
+  $('bow-condition').value = b.condition || 'Good';
+  $('bow-availability').value = b.availability || 'Available';
+  $('bow-purchase').value = b.purchase_date || '';
+  $('bow-notes').value = b.officer_notes || '';
+  $('bow-save-message').textContent = '';
+  $('rec-kind').value = 'Inspection'; $('rec-description').value = ''; $('rec-photo').value = '';
+  $('rec-condition').value = ''; $('rec-availability').value = '';
+  $('rec-date').value = today(); $('rec-next').value = addDaysTo(today(), 90);
+  $('rec-message').textContent = '';
+  syncRecordForm();
+  renderBowRecords();
+  $('bow-modal').classList.remove('hidden');
+}
+function closeBow() { $('bow-modal').classList.add('hidden'); OPEN_BOW = null; }
+function syncRecordForm() {
+  const ins = $('rec-kind').value === 'Inspection';
+  $('rec-inspection-fields').classList.toggle('hidden', !ins);
+  $('rec-photo-wrap').classList.toggle('hidden', ins);
+}
+function renderBowRecords() {
+  const box = $('bow-records'); box.replaceChildren();
+  const b = BOWS.find(x => x.id === OPEN_BOW); if (!b) return;
+  const list = MAINT.filter(r => r.bow_id === b.id);
+  $('bow-usage').textContent = `Borrowed ${bowUsage(b)} time${bowUsage(b) === 1 ? '' : 's'} · ${inspectionState(b).text}`;
+  if (!list.length) { const p = document.createElement('p'); p.className = 'inventory-empty'; p.textContent = 'No maintenance records yet.'; box.appendChild(p); return; }
+  list.forEach(r => {
+    const item = document.createElement('div'); item.className = 'rec-item';
+    const head = document.createElement('div'); head.className = 'rec-head';
+    const kind = document.createElement('strong'); kind.textContent = r.kind;
+    const when = document.createElement('small'); when.textContent = `${new Date(r.created_at).toLocaleString('en-PH', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Manila' })}${r.created_by ? ' · ' + r.created_by : ''}`;
+    const st = document.createElement('em'); st.className = 'rec-status ' + (r.status === 'Done' ? 'live' : 'warn'); st.textContent = r.status;
+    head.append(kind, st, when);
+    const text = document.createElement('p'); text.textContent = r.description;
+    item.append(head, text);
+    if (r.image_path) { const a = document.createElement('a'); const url = sb.storage.from('equipment').getPublicUrl(r.image_path).data.publicUrl; a.href = url; a.target = '_blank'; a.rel = 'noopener noreferrer'; const img = document.createElement('img'); img.src = url; img.alt = 'Photo of the problem'; img.className = 'rec-photo'; a.appendChild(img); item.appendChild(a); }
+    if (r.status !== 'Done') {
+      const acts = document.createElement('div'); acts.className = 'merch-actions';
+      [['In progress', 'Mark in progress'], ['Done', 'Mark done']].forEach(([s, label]) => { if (r.status === s) return; const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'row-action'; btn.textContent = label; btn.addEventListener('click', async () => { const { data, error } = await sb.rpc('officer_set_record_status', { p_id: r.id, p_status: s }); if (error || !data || !data.ok) return failed(error || new Error('Not allowed'), 'Updating the record'); await reloadAndRender(); renderBowRecords(); }); acts.appendChild(btn); });
+      item.appendChild(acts);
+    }
+    box.appendChild(item);
+  });
+}
 
+$('rec-kind').addEventListener('change', syncRecordForm);
+$('rec-date').addEventListener('change', () => { if ($('rec-date').value) $('rec-next').value = addDaysTo($('rec-date').value, 90); });
+$('close-bow').addEventListener('click', closeBow);
+$('bow-modal').addEventListener('click', e => { if (e.target === $('bow-modal')) closeBow(); });
+
+$('bow-details-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  const msg = $('bow-save-message'); msg.textContent = '';
+  const row = { condition: $('bow-condition').value, availability: $('bow-availability').value, purchase_date: $('bow-purchase').value || null, officer_notes: $('bow-notes').value.trim() || null };
+  const { error } = await sb.from('bows').update(row).eq('id', OPEN_BOW);
+  if (error) return failed(error, 'Saving the bow');
+  const upcoming = ALL.filter(r => r.bowId === OPEN_BOW && r.status === 'Reserved' && r.date >= today()).length;
+  await reloadAndRender(); renderBowRecords();
+  const b = BOWS.find(x => x.id === OPEN_BOW);
+  msg.textContent = bowDown(b) && upcoming ? `Saved. Students can no longer book this bow. ${upcoming} upcoming reservation${upcoming === 1 ? '' : 's'} on it stay in place: cancel them from Reservations if needed.` : 'Saved.';
+});
+
+$('bow-record-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  const msg = $('rec-message'); msg.textContent = '';
+  const kind = $('rec-kind').value, description = $('rec-description').value.trim();
+  if (!description) { msg.textContent = 'Please describe what was found or done.'; return; }
+  const button = $('rec-save'); button.disabled = true;
+  let uploaded = null;
+  try {
+    const file = $('rec-photo').files[0];
+    if (file && kind !== 'Inspection') {
+      const blob = await shrinkImage(file, 1200);
+      uploaded = `${crypto.randomUUID()}.jpg`;
+      const up = await sb.storage.from('equipment').upload(uploaded, blob, { contentType: 'image/jpeg', upsert: false });
+      if (up.error) { uploaded = null; throw up.error; }
+    }
+    const ins = kind === 'Inspection';
+    const { data, error } = await sb.rpc('officer_add_maintenance', {
+      p_bow_id: OPEN_BOW, p_kind: kind, p_description: description, p_image_path: uploaded,
+      p_condition: $('rec-condition').value || null, p_availability: $('rec-availability').value || null,
+      p_inspected_on: ins ? ($('rec-date').value || today()) : null, p_next_due: ins ? ($('rec-next').value || null) : null });
+    if (error) throw error;
+    if (!data || !data.ok) throw new Error('This record could not be saved.');
+    const id = OPEN_BOW; await reloadAndRender(); OPEN_BOW = id; openBow(id);
+    $('rec-message').textContent = data.upcoming && ($('rec-condition').value === 'Damaged' || $('rec-availability').value === 'Maintenance') ? `Saved. ${data.upcoming} upcoming reservation${data.upcoming === 1 ? '' : 's'} on this bow stay in place: cancel them from Reservations if needed.` : 'Saved.';
+  } catch (err) {
+    if (uploaded) sb.storage.from('equipment').remove([uploaded]).catch(() => {});
+    console.error(err); msg.textContent = err && err.message ? err.message : 'Could not save. Try again.';
+  } finally { button.disabled = false; }
+});
+
+// Printable QR labels: one per bow. Scanning one in "Scan QR" shows that bow's condition and history.
+function printQrLabels(bows) {
+  const box = $('qr-print'); box.replaceChildren();
+  bows.forEach(b => {
+    const label = document.createElement('div'); label.className = 'qr-label';
+    const img = document.createElement('img'); img.src = bowQrUrl(b); img.alt = `QR code for ${b.name}`;
+    const n = document.createElement('strong'); n.textContent = b.name;
+    const c = document.createElement('span'); c.textContent = `${bowCode(b)} · ${b.type}`;
+    label.append(img, n, c); box.appendChild(label);
+  });
+  document.body.classList.add('printing-qr');
+  const done = () => document.body.classList.remove('printing-qr');
+  window.addEventListener('afterprint', done, { once: true });
+  window.print();
+  setTimeout(done, 1500);
+}
+$('print-qr-all').addEventListener('click', () => printQrLabels(BOWS));
+$('print-qr-one').addEventListener('click', () => { const b = BOWS.find(x => x.id === OPEN_BOW); if (b) printQrLabels([b]); });
 
 // ---------- Merch ----------
 let MERCH_EDIT = null;          // the item being edited, or null when adding
@@ -162,10 +305,10 @@ const merchUrl = path => sb.storage.from('merch').getPublicUrl(path).data.public
 const merchPriceText = p => (p === null || p === undefined || p === '') ? 'No price' : '₱' + Number(p).toLocaleString('en-PH', { maximumFractionDigits: 2 });
 
 // Shrinks a photo in the browser so phone pictures (5 MB+) upload as small files.
-async function shrinkImage(file) {
+async function shrinkImage(file, maxSide = MERCH_MAX_SIDE) {
   if (!/^image\/(jpeg|png|webp)$/.test(file.type)) throw new Error('Please choose a JPG, PNG or WebP photo.');
   const bitmap = await createImageBitmap(file);
-  const scale = Math.min(1, MERCH_MAX_SIDE / Math.max(bitmap.width, bitmap.height));
+  const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
   const canvas = document.createElement('canvas');
   canvas.width = Math.max(1, Math.round(bitmap.width * scale));
   canvas.height = Math.max(1, Math.round(bitmap.height * scale));
@@ -392,6 +535,16 @@ async function checkPass(text) {
     lines.filter(Boolean).forEach(l => { const p = document.createElement('p'); p.textContent = l; d.appendChild(p); });
     (buttons || []).forEach(b => d.appendChild(b)); box.appendChild(d);
   };
+  if (/^CSUAC-BOW:/i.test(raw)) {
+    const code = raw.replace(/^CSUAC-BOW:/i, '').trim().toUpperCase();
+    const b = BOWS.find(x => bowCode(x).toUpperCase() === code);
+    if (!b) return card('bad', '✗ Unknown bow', [`No bow has the ID ${code}.`]);
+    const down = bowDown(b), recs = MAINT.filter(r => r.bow_id === b.id), open = recs.filter(r => r.status !== 'Done').length;
+    return card(down ? 'bad' : 'good', `${down ? '⚠' : '✓'} ${b.name} · ${bowCode(b)}`,
+      [`${b.type} · ${b.weight} · ${b.location}`, `Condition: ${b.condition || 'Good'} · ${b.availability === 'Maintenance' ? 'Under maintenance (not bookable)' : 'Available'}`,
+       inspectionState(b).text, `Borrowed ${bowUsage(b)} time${bowUsage(b) === 1 ? '' : 's'}`, open ? `${open} open maintenance item${open === 1 ? '' : 's'}` : 'No open maintenance items'],
+      [(() => { const x = document.createElement('button'); x.className = 'scan-act'; x.textContent = 'Open condition & maintenance'; x.addEventListener('click', () => { closeScan(); show('equipment'); openBow(b.id); }); return x; })()]);
+  }
   const token = raw.replace(/^CSUAC:/i, '').trim();
   let item = ALL.find(x => x.reference && x.reference.toLowerCase() === token.toLowerCase());
   if (!item) { const { data } = await sb.from('reservations').select('*').eq('pass_token', token); if (data && data[0]) item = fromRow(data[0]); }
@@ -415,6 +568,7 @@ const ACTION_TEXT = {
   reset_weekly_limit: d => `Reset the weekly limit for ${who(d.member_id)}`,
   reset_password: d => `Reset the password of ${who(d.member_id)}`,
   edit_name: d => `Changed the name of ${d.member_id}: "${d.old || 'none'}" to "${d.new}"`,
+  bow_record: d => `${d.kind} on ${d.name}: now ${d.condition}, ${d.availability === 'Maintenance' ? 'under maintenance' : 'available'}`,
   merch_add: d => `Added merch: ${d.name}`,
   merch_edit: d => `Edited merch: ${d.name}${d.hidden ? ' (hidden)' : ''}${d.sold_out ? ' (sold out)' : ''}`,
   merch_remove: d => `Removed merch: ${d.name}`,
@@ -427,7 +581,7 @@ const ACTION_TEXT = {
   borrow_undo_pickup: d => `Undid a pickup: ${who(d.member_id)} · ${d.bow} · ${d.date}`,
   borrow_undo_return: d => `Undid a return: ${who(d.member_id)} · ${d.bow} · ${d.date}`
 };
-const ACTION_LABEL = { cancel_reservation: 'Cancelled booking', reset_weekly_limit: 'Reset weekly limit', edit_name: 'Changed name', reset_password: 'Reset password', open_date: 'Opened date', close_date: 'Closed date', merch_add: 'Added merch', merch_edit: 'Edited merch', merch_remove: 'Removed merch', add_bow: 'Added equipment', edit_bow: 'Edited equipment', remove_bow: 'Removed equipment', delete_reservations: 'Deleted data', borrow_pickup: 'Picked up', borrow_return: 'Returned', borrow_undo_pickup: 'Undid pickup', borrow_undo_return: 'Undid return' };
+const ACTION_LABEL = { cancel_reservation: 'Cancelled booking', reset_weekly_limit: 'Reset weekly limit', edit_name: 'Changed name', reset_password: 'Reset password', open_date: 'Opened date', close_date: 'Closed date', bow_record: 'Maintenance record', merch_add: 'Added merch', merch_edit: 'Edited merch', merch_remove: 'Removed merch', add_bow: 'Added equipment', edit_bow: 'Edited equipment', remove_bow: 'Removed equipment', delete_reservations: 'Deleted data', borrow_pickup: 'Picked up', borrow_return: 'Returned', borrow_undo_pickup: 'Undid pickup', borrow_undo_return: 'Undid return' };
 function who(id) { const n = nameOf(id); return n ? `${n} (${id})` : id; }
 
 // Opening or closing many dates at once becomes one line.
@@ -813,7 +967,8 @@ $('add-bow-form').addEventListener('submit', async event => {
   const name = $('bow-name').value.trim(), type = $('bow-type').value.trim(), weight = $('bow-weight').value.trim(), location = $('bow-location').value.trim(), description = $('bow-description').value.trim();
   if (!name || !type || !weight || !location) { alert('Please complete the bow name, type, draw weight, and location.'); return; }
   if (readBows().some(b => b.name.toLowerCase() === name.toLowerCase())) { alert('A bow with that name already exists. Please use a unique name.'); return; }
-  const { error } = await sb.from('bows').insert({ name, type, weight, location, description: description || `${type} bow available for club practice.` });
+  const extra = {}; const codeIn = $('bow-code').value.trim().toUpperCase(); if (codeIn) extra.equipment_code = codeIn; if ($('bow-purchase-new').value) extra.purchase_date = $('bow-purchase-new').value;
+  const { error } = await sb.from('bows').insert({ name, type, weight, location, description: description || `${type} bow available for club practice.`, ...extra });
   if (error) return failed(error, 'Adding the bow');
   $('add-bow-form').reset(); await reloadAndRender();
   alert(`${name} has been added to the bookable equipment list.`);
