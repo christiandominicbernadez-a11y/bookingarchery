@@ -522,7 +522,17 @@ function showMessage(id, text, type = "") {
   element.className = `form-message ${type}`.trim();
 }
 
+function hideSplash() {
+  const s = document.getElementById("splash");
+  if (!s || s.dataset.done) return;
+  s.dataset.done = "1";
+  s.classList.add("is-done");
+  setTimeout(() => s.remove(), 400);
+}
+setTimeout(hideSplash, 8000);   // never leave the loading screen up if something is slow
+
 function showScreen(screenId) {
+  hideSplash();
   byId("login-screen").classList.toggle("hidden", screenId !== "login-screen");
   byId("app-screen").classList.toggle("hidden", screenId !== "app-screen");
 }

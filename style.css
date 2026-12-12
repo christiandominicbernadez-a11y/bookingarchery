@@ -645,3 +645,11 @@ input[type="date"] { color-scheme: dark; }
   .nav-link { flex: 0 0 auto; white-space: nowrap; padding: 10px 12px; font-size: 13px; scroll-snap-align: start; }
   #sign-out { border-left: 0; padding-left: 12px; }
 }
+
+/* ---- loading screen ---- */
+.splash{position:fixed;inset:0;z-index:9999;background:#061a0f;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;transition:opacity .35s ease}
+.splash.is-done{opacity:0;pointer-events:none}
+.splash-logo{width:96px;height:auto;animation:splash-pulse 1.6s ease-in-out infinite}
+.splash-title{position:absolute;bottom:9vh;margin:0;color:#fff;font-size:20px;letter-spacing:.02em;text-align:center;padding:0 24px}
+@keyframes splash-pulse{0%,100%{transform:scale(1);opacity:.9}50%{transform:scale(1.06);opacity:1}}
+@media (prefers-reduced-motion:reduce){.splash-logo{animation:none}}

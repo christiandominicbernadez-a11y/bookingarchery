@@ -117,3 +117,5 @@ MY RESERVATIONS / BOOKING HISTORY
 - Past, missed, cancelled and returned bookings are under "Booking history" (filters: All, Completed, Cancelled, Missed, Upcoming).
 
 ANNOUNCEMENTS PLACEMENT: when posting, the officer chooses "Dashboard and Announcements tab", "Dashboard only" or "Announcements tab only". Students also have an Announcements tab in the top navigation bar. (Re-run 13-announcements.sql if you ran an earlier version: it adds the placement option.)
+
+LOADING SCREEN: the club logo shows while the app checks whether you are already signed in. Signed-in members go straight to the dashboard; others see the sign-in page.
