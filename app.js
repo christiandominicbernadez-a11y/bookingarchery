@@ -6,8 +6,8 @@
 // Bow pictures: the wooden bow is used for PVC bows and the metallic gold bow for Recurve bows.
 // To give one bow its own picture, add an "image" field to it (and optionally "imageBg").
 const BOW_IMAGES = {
-  PVC:     { src: "pvc-bow.jpg",     bg: "#013306" },
-  Recurve: { src: "recurve-bow.jpg", bg: "#012c08" }
+  PVC:     { src: "pvc-bow.jpg",     bg: "#25332c" },
+  Recurve: { src: "recurve-bow.jpg", bg: "#27352d" }
 };
 function bowPicture(bow) {
   const preset = BOW_IMAGES[bow && bow.type] || BOW_IMAGES.PVC;

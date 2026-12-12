@@ -653,3 +653,7 @@ input[type="date"] { color-scheme: dark; }
 .splash-title{position:absolute;bottom:9vh;margin:0;color:#fff;font-size:20px;letter-spacing:.02em;text-align:center;padding:0 24px}
 @keyframes splash-pulse{0%,100%{transform:scale(1);opacity:.9}50%{transform:scale(1.06);opacity:1}}
 @media (prefers-reduced-motion:reduce){.splash-logo{animation:none}}
+
+/* Bow photos fill the whole card picture (the photos are square, so nothing is cropped or boxed in) */
+.equipment-card .bow-art { height: auto; aspect-ratio: 1 / 1; }
+.equipment-card .bow-photo { object-fit: cover; }
