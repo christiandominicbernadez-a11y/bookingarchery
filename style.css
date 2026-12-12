@@ -637,3 +637,11 @@ input[type="date"] { color-scheme: dark; }
 .history-filters{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 14px}
 .history-filters .chip{border:1px solid var(--line);background:transparent;color:inherit;border-radius:20px;padding:6px 14px;cursor:pointer;font:inherit;font-size:13px}
 .history-filters .chip.active{background:var(--gold,#d8b45a);color:#1b2a1d;border-color:transparent}
+
+/* Phone: the menu slides sideways so Sign out is always reachable */
+@media (max-width: 760px) {
+  .nav-links { overflow-x: auto; overflow-y: hidden; justify-content: flex-start; flex-wrap: nowrap; -webkit-overflow-scrolling: touch; scrollbar-width: none; scroll-snap-type: x proximity; padding-right: 24px; }
+  .nav-links::-webkit-scrollbar { display: none; }
+  .nav-link { flex: 0 0 auto; white-space: nowrap; padding: 10px 12px; font-size: 13px; scroll-snap-align: start; }
+  #sign-out { border-left: 0; padding-left: 12px; }
+}
