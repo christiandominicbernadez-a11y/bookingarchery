@@ -998,10 +998,33 @@ $('add-bow-form').addEventListener('submit', async event => {
   $('add-bow-form').reset(); await reloadAndRender();
   alert(`${name} has been added to the bookable equipment list.`);
 });
+// Asks the officer for their own login password (typed hidden). Resolves true only if Supabase accepts it.
+function confirmWithPassword(message) {
+  return new Promise(resolve => {
+    const modal = $('pw-modal'), form = $('pw-modal-form'), input = $('pw-modal-input'), err = $('pw-modal-error'), ok = $('pw-modal-ok');
+    $('pw-modal-text').textContent = message; input.value = ''; err.textContent = ''; ok.disabled = false;
+    modal.classList.remove('hidden'); setTimeout(() => input.focus(), 50);
+    const close = result => { modal.classList.add('hidden'); input.value = ''; form.onsubmit = null; $('pw-modal-cancel').onclick = null; resolve(result); };
+    $('pw-modal-cancel').onclick = () => close(false);
+    form.onsubmit = async event => {
+      event.preventDefault(); err.textContent = ''; ok.disabled = true;
+      try {
+        const { data: { session } } = await sb.auth.getSession();
+        const email = session && (session.user ? session.user.email : session.email);
+        if (!email) { err.textContent = 'You are signed out. Please sign in again.'; ok.disabled = false; return; }
+        const { error } = await sb.auth.signInWithPassword({ email, password: input.value });
+        if (error) { err.textContent = 'Wrong password. Nothing was deleted.'; ok.disabled = false; input.select(); return; }
+        close(true);
+      } catch (e) { err.textContent = 'Could not check the password. Check your connection and try again.'; ok.disabled = false; }
+    };
+  });
+}
+
 $('reset-data').addEventListener('click', async () => {
   if (!confirm('Reset all booking data? This permanently removes every reservation and all weekly-limit history. Member IDs, login settings, and bow inventory will remain unchanged.')) return;
   const confirmation = prompt('To confirm, type RESET in capital letters.');
   if (confirmation !== 'RESET') { if (confirmation !== null) alert('Reset cancelled. Please type RESET exactly to continue.'); return; }
+  if (!(await confirmWithPassword('Last step. Enter your officer password to permanently delete all reservations and weekly-limit history.'))) return;
   const a = await sb.from('reservations').delete().not('id', 'is', null);
   if (a.error) return failed(a.error, 'Resetting');
   const b = await sb.from('members').update({ cooldown_reset_at: null }).not('member_id', 'is', null);

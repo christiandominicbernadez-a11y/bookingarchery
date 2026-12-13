@@ -137,6 +137,18 @@
   </div>
   </div>
   <!-- Scan a student's QR pass -->
+  <div id="pw-modal" class="scan-modal hidden" role="dialog" aria-modal="true" aria-labelledby="pw-modal-title">
+    <div class="scan-card-wrap pw-wrap">
+      <h2 id="pw-modal-title">Confirm with your password</h2>
+      <p id="pw-modal-text" class="members-note"></p>
+      <form id="pw-modal-form" class="bow-form" autocomplete="off">
+        <label>Your officer password<input id="pw-modal-input" type="password" autocomplete="current-password" required></label>
+        <p id="pw-modal-error" class="merch-error" role="alert"></p>
+        <div class="bow-two"><button type="button" class="row-action" id="pw-modal-cancel">Cancel</button><button type="submit" class="remove-bow-button" id="pw-modal-ok">Confirm</button></div>
+      </form>
+    </div>
+  </div>
+
   <div id="scan-modal" class="scan-modal hidden" role="dialog" aria-modal="true" aria-label="Scan QR pass">
     <div class="scan-card-wrap">
       <button class="scan-close" id="close-scan" aria-label="Close">×</button>
