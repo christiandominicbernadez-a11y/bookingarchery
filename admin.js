@@ -516,7 +516,7 @@ async function startScan() {
     scanStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
     const v = $('scan-video'); v.srcObject = scanStream; await v.play();
     const canvas = document.createElement('canvas'), ctx = canvas.getContext('2d', { willReadFrequently: true });
-    note.textContent = 'Point the camera at the student\'s QR pass.';
+    note.textContent = 'Point the camera at the QR on the student\'s school ID, or at their booking QR pass.';
     scanTimer = setInterval(() => {
       if (!v.videoWidth) return;
       canvas.width = v.videoWidth; canvas.height = v.videoHeight; ctx.drawImage(v, 0, 0);
@@ -549,13 +549,38 @@ async function checkPass(text) {
        inspectionState(b).text, `Borrowed ${bowUsage(b)} time${bowUsage(b) === 1 ? '' : 's'}`, open ? `${open} open maintenance item${open === 1 ? '' : 's'}` : 'No open maintenance items'],
       [(() => { const x = document.createElement('button'); x.className = 'scan-act'; x.textContent = 'Open condition & maintenance'; x.addEventListener('click', () => { closeScan(); show('equipment'); openBow(b.id); }); return x; })()]);
   }
+  // The QR on the school ID holds the plain student ID number (e.g. 251-03182)
+  if (/^\d{3}-\d{5}$/.test(raw)) {
+    const member = MEMBERS.find(m => m.member_id === raw);
+    if (!member) return card('bad', '✗ This ID is not on the club list', [`${raw} is not an authorized member.`, 'They need to be added to the member list before they can book.']);
+    const who = nameOf(raw), t = today(), nowIdx = new Date().getHours() * 60 + new Date().getMinutes();
+    const startMin = x => { const m = /^(\d{2}):(\d{2})/.exec(String(x.timeSlot)); return m ? (+m[1]) * 60 + (+m[2]) : 0; };
+    const mine = ALL.filter(x => x.memberId === raw && reservationState(x) !== 'Cancelled');
+    const out = mine.filter(x => ['Picked up', 'Overdue'].includes(reservationState(x)));            // still holding a bow
+    const todays = mine.filter(x => x.date === t && !out.includes(x) && reservationState(x) !== 'Returned')
+      .sort((p, q) => Math.abs(startMin(p) - nowIdx) - Math.abs(startMin(q) - nowIdx));
+    const list = [...out, ...todays];
+    const head = who ? `${who} · ${raw}` : raw;
+    if (!list.length) {
+      const next = mine.filter(x => x.date > t && reservationState(x) === 'Reserved').sort((p, q) => p.date.localeCompare(q.date) || String(p.timeSlot).localeCompare(String(q.timeSlot)))[0];
+      return card('bad', '✗ No booking for today', [head, next ? `Next booking: ${next.bowName} on ${next.date} · ${slotLabel(next.timeSlot)}` : 'This student has no upcoming bookings.']);
+    }
+    card('good', `✓ ID matches: ${head}`, [list.length === 1 ? 'This student has 1 booking to handle:' : `This student has ${list.length} bookings to handle:`]);
+    list.forEach(item => renderItem(item, box, card));
+    return;
+  }
   const token = raw.replace(/^CSUAC:/i, '').trim();
   let item = ALL.find(x => x.reference && x.reference.toLowerCase() === token.toLowerCase());
   if (!item) { const { data } = await sb.from('reservations').select('*').eq('pass_token', token); if (data && data[0]) item = fromRow(data[0]); }
   if (!item) return card('bad', '✗ Not a valid pass', ['No reservation matches this code.']);
+  renderItem(item, box, card);
+}
+
+// Show one reservation to the officer with the right button (pick up / return).
+function renderItem(item, box, card) {
   const st = reservationState(item), who = nameOf(item.memberId);
   const info = [who ? `${who} · ${item.memberId}` : item.memberId, `${item.bowName} (${item.bowType})`, `${item.date} · ${slotLabel(item.timeSlot)}`, item.reference ? `Reference ${item.reference}` : ''];
-  const done = async action => { const r = await borrowAction(item, action); if (r && r.ok) { const again = ALL.find(x => x.id === item.id); box.replaceChildren(); card('ok', action === 'pickup' ? '✓ Marked as picked up' : '✓ Marked as returned', [who || item.memberId, `${item.bowName}`]); } };
+  const done = async action => { const r = await borrowAction(item, action); if (r && r.ok) { box.replaceChildren(); card('ok', action === 'pickup' ? '✓ Marked as picked up' : '✓ Marked as returned', [who || item.memberId, `${item.bowName}`]); } };
   const btn = (label, action) => { const b = document.createElement('button'); b.className = 'scan-act'; b.textContent = label; b.addEventListener('click', () => done(action)); return b; };
   const remind = 'Check their physical ID before handing over the bow.';
   if (st === 'Cancelled') return card('bad', '✗ This reservation was cancelled', info);
