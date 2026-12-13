@@ -116,7 +116,7 @@
         <div class="table-scroll"><table class="members-table"><thead><tr><th>WHEN</th><th>STUDENT</th><th>BOW</th><th>STATUS</th><th>ACTION</th></tr></thead><tbody id="borrow-rows"></tbody></table></div>
         <p id="borrow-empty" class="members-note hidden">Nothing to hand out or collect right now.</p></section>
       <section class="secondary-panel hidden" id="reports-panel"><div class="panel-heading"><div><span class="panel-icon">▤</span><h2>Reports</h2></div>
-        <div class="rep-tools"><select id="rep-period" aria-label="Report period"><option value="7">Last 7 days</option><option value="30" selected>Last 30 days</option><option value="90">Last 90 days</option><option value="all">All time</option></select><button class="scan-open" id="rep-csv" type="button">Download CSV</button></div></div>
+        <div class="rep-tools"><select id="rep-period" aria-label="Report period"><option value="7">Last 7 days</option><option value="30" selected>Last 30 days</option><option value="90">Last 90 days</option><option value="all">All time</option></select><button class="scan-open" id="rep-xlsx" type="button">Download Excel</button><button class="scan-open" id="rep-csv" type="button">Download CSV</button></div></div>
         <div id="reports-body" class="reports-body"></div></section>
       <section class="secondary-panel hidden" id="activity-panel"><div class="panel-heading"><div><span class="panel-icon">☰</span><h2>Officer activity log</h2></div><span id="activity-summary"></span></div>
         <p class="members-note">Every officer action is recorded automatically by the database: who did it and when. Entries cannot be edited or deleted.</p>
@@ -185,5 +185,6 @@
   <script src="config.js"></script>
   <script src="vendor/jsQR.js"></script>
   <script src="vendor/qrcode.js"></script>
+  <script src="xlsx-lite.js"></script>
   <script src="admin.js"></script>
 </body></html>

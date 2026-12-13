@@ -693,6 +693,22 @@ function renderReports() {
   box.appendChild(wsec);
 }
 
+function downloadXlsx() {
+  const stamp = iso => iso ? new Date(iso).toLocaleString('en-PH', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Manila' }) : '';
+  const fills = { Returned: 'E1F3E6', 'Picked up': 'DDEBFA', Overdue: 'FDE2E0', Missed: 'FDE2E0', Cancelled: 'E7E9E8', Reserved: 'FFF6DA' };
+  const head = ['Reference', 'Student ID', 'Name', 'Bow', 'Type', 'Date', 'Time slot', 'Status', 'Picked up at', 'Returned at', 'Cancelled by', 'Credit restored', 'Booked at'];
+  const rows = ALL.slice().sort((a, b) => a.date.localeCompare(b.date) || String(a.timeSlot).localeCompare(String(b.timeSlot))).map(x => {
+    const st = reservationState(x);
+    return [ref(x), x.memberId, nameOf(x.memberId), x.bowName, x.bowType, { t: 'date', v: x.date }, slotLabel(x.timeSlot), { v: st, fill: fills[st], bold: true },
+      stamp(x.pickedUpAt), stamp(x.returnedAt), x.cancelledBy || '',
+      x.status === 'Cancelled' ? (x.creditRestored === true ? 'Yes' : x.creditRestored === false ? 'No' : '') : '', stamp(x.createdAt)];
+  });
+  const bytes = buildXlsx('Reservations', head, rows, { widths: [14, 13, 34, 14, 11, 13, 22, 12, 24, 24, 14, 15, 24] });
+  const blob = new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  const link = document.createElement('a'); link.href = URL.createObjectURL(blob);
+  link.download = `csuac-reservations-${today()}.xlsx`; document.body.appendChild(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(link.href), 2000);
+}
+
 function downloadCsv() {
   const q = v => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`;
   const head = ['Reference', 'Student ID', 'Name', 'Bow', 'Type', 'Date', 'Time slot', 'Status', 'Picked up at', 'Returned at', 'Cancelled by', 'Credit restored', 'Booked at'];
@@ -941,6 +957,7 @@ $('cancel-search').addEventListener('input', renderCancellations);
 $('activity-search').addEventListener('input', renderActivity);
 $('rep-period').addEventListener('change', renderReports);
 $('rep-csv').addEventListener('click', downloadCsv);
+$('rep-xlsx').addEventListener('click', downloadXlsx);
 $('open-scan').addEventListener('click', openScan);
 $('close-scan').addEventListener('click', closeScan);
 $('scan-form').addEventListener('submit', e => { e.preventDefault(); stopScan(); checkPass($('scan-code').value); });
