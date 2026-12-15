@@ -684,3 +684,9 @@ input[type="date"] { color-scheme: dark; }
 button { transition: transform .15s; }
 button:active:not(:disabled) { transform: scale(.93); }
 @media (prefers-reduced-motion: reduce) { .modal, .modal-card, .photo-viewer, .photo-viewer img { animation: none !important; } button:active { transform: none; } }
+
+/* ---- Bounce when switching tabs ---- */
+@keyframes bounce-tab { 0% { transform: translateY(18px) scale(.94); opacity: 0; } 100% { transform: none; opacity: 1; } }
+.page:not(.hidden) { animation: bounce-tab .5s cubic-bezier(.34, 1.56, .64, 1); }
+.nav-link:active { transform: scale(.92); }
+@media (prefers-reduced-motion: reduce) { .page { animation: none !important; } }

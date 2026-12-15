@@ -374,3 +374,8 @@ tbody tr:hover { background: rgba(61,220,106,.06); }
 button { transition: transform .15s; }
 button:active:not(:disabled) { transform: scale(.93); }
 @media (prefers-reduced-motion: reduce) { .scan-modal, .scan-card-wrap, .toast { animation: none !important; } button:active { transform: none; } }
+
+/* ---- Bounce when switching tabs ---- */
+@keyframes bounce-tab { 0% { transform: translateY(18px) scale(.94); opacity: 0; } 100% { transform: none; opacity: 1; } }
+.secondary-panel:not(.hidden), .table-panel:not(.hidden) { animation: bounce-tab .5s cubic-bezier(.34, 1.56, .64, 1); }
+@media (prefers-reduced-motion: reduce) { .secondary-panel, .table-panel { animation: none !important; } }
