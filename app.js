@@ -706,6 +706,10 @@ async function signIn(memberId) {
   try {
     const { data: st, error } = await sb.rpc("member_status", { p_member_id: cleaned });
     if (error) throw error;
+    if (st && st.code === "inactive") {
+      showMessage("login-message", "Your membership is not active. Please PM the club officers to renew.", "error");
+      return;
+    }
     if (!st || !st.ok) {
       showMessage("login-message", "This ID is not on the CSU-AC member access list. Check the ID and try again.", "error");
       return;
@@ -734,6 +738,8 @@ async function loginWithPassword(event) {
       showMessage("pw-message", `Wrong password. ${r.tries_left} ${r.tries_left === 1 ? "try" : "tries"} left before this ID is locked for a few minutes.`, "error");
     } else if (r.code === "locked") {
       showMessage("pw-message", `Too many wrong tries. This ID is locked for ${r.minutes} more ${r.minutes === 1 ? "minute" : "minutes"}. If you forgot your password, ask an officer to reset it.`, "error");
+    } else if (r.code === "inactive") {
+      showMessage("pw-message", "Your membership is not active. Please PM the club officers to renew.", "error");
     } else if (r.code === "no_password") {
       showNameStep(PENDING_ID, false);
     } else {
@@ -774,6 +780,8 @@ async function saveName(event) {
       showMessage("name-message", "Please type your full name: first and last name, letters only (no numbers or symbols).", "error");
     } else if (r.code === "invalid_password") {
       showMessage("name-message", "Your password needs 3 to 72 characters.", "error");
+    } else if (r.code === "inactive") {
+      showMessage("name-message", "Your membership is not active. Please PM the club officers to renew.", "error");
     } else if (r.code === "already_set") {
       showPasswordStep(PENDING_ID);
       showMessage("pw-message", "This ID already has a password. Type it here.", "error");

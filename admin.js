@@ -67,7 +67,7 @@ async function loadAll() {
   const [res, bows, members, od, log, wl, mer, mnt, ann] = await Promise.all([
     fetchAllReservations(),
     sb.from('bows').select('*').order('id'),
-    sb.from('members').select('member_id, cooldown_reset_at, full_name, pw_set_at, locked_until').order('member_id'),
+    sb.from('members').select('member_id, cooldown_reset_at, full_name, pw_set_at, locked_until, active, inactive_at, inactive_reason').order('member_id'),
     sb.from('open_dates').select('date'),
     sb.from('activity_log').select('*').order('at', { ascending: false }).limit(500),
     sb.from('waitlist').select('*'),
@@ -607,13 +607,16 @@ const ACTION_TEXT = {
   add_bow: d => `Added equipment: ${d.name} (${d.type})`,
   edit_bow: d => `Edited equipment: ${d.name} (${d.type})`,
   remove_bow: d => `Removed equipment: ${d.name} (${d.type})`,
+  member_deactivate: d => `Made ${d.member_id} inactive (${d.cancelled || 0} upcoming bookings cancelled)`,
+  member_reactivate: d => `Reactivated ${d.member_id}`,
+  semester_renewal: d => `Semester renewal: ${d.listed} IDs listed, ${d.new} added, ${d.reactivated} reactivated, ${d.deactivated} made inactive, ${d.cancelled} bookings cancelled`,
   delete_reservations: d => `Deleted all reservation records (${d.count})`,
   borrow_pickup: d => `Marked picked up: ${who(d.member_id)} · ${d.bow} · ${d.date} · ${slotLabel(d.slot)}`,
   borrow_return: d => `Marked returned: ${who(d.member_id)} · ${d.bow} · ${d.date} · ${slotLabel(d.slot)}`,
   borrow_undo_pickup: d => `Undid a pickup: ${who(d.member_id)} · ${d.bow} · ${d.date}`,
   borrow_undo_return: d => `Undid a return: ${who(d.member_id)} · ${d.bow} · ${d.date}`
 };
-const ACTION_LABEL = { cancel_reservation: 'Cancelled booking', reset_weekly_limit: 'Reset weekly limit', edit_name: 'Changed name', reset_password: 'Reset password', open_date: 'Opened date', close_date: 'Closed date', bow_record: 'Maintenance record', ann_add: 'Posted announcement', ann_edit: 'Edited announcement', ann_remove: 'Deleted announcement', merch_add: 'Added merch', merch_edit: 'Edited merch', merch_remove: 'Removed merch', add_bow: 'Added equipment', edit_bow: 'Edited equipment', remove_bow: 'Removed equipment', delete_reservations: 'Deleted data', borrow_pickup: 'Picked up', borrow_return: 'Returned', borrow_undo_pickup: 'Undid pickup', borrow_undo_return: 'Undid return' };
+const ACTION_LABEL = { member_deactivate: 'Made inactive', member_reactivate: 'Reactivated member', semester_renewal: 'Semester renewal', cancel_reservation: 'Cancelled booking', reset_weekly_limit: 'Reset weekly limit', edit_name: 'Changed name', reset_password: 'Reset password', open_date: 'Opened date', close_date: 'Closed date', bow_record: 'Maintenance record', ann_add: 'Posted announcement', ann_edit: 'Edited announcement', ann_remove: 'Deleted announcement', merch_add: 'Added merch', merch_edit: 'Edited merch', merch_remove: 'Removed merch', add_bow: 'Added equipment', edit_bow: 'Edited equipment', remove_bow: 'Removed equipment', delete_reservations: 'Deleted data', borrow_pickup: 'Picked up', borrow_return: 'Returned', borrow_undo_pickup: 'Undid pickup', borrow_undo_return: 'Undid return' };
 function who(id) { const n = nameOf(id); return n ? `${n} (${id})` : id; }
 
 // Opening or closing many dates at once becomes one line.
@@ -813,47 +816,94 @@ async function resetWeeklyLimit(memberId) {
   toast(`Weekly limit reset for ${memberId}. They can book again.`);
 }
 
+let MEMBER_FILTER = 'signed';
 function renderMembers() {
   const body = $('member-rows'); if (!body) return;
   const q = $('member-search').value.trim().toLowerCase();
   const thisWeek = weekStartOf(today()), nextWeek = addDays(thisWeek, 7);
   const bookedBy = new Map();
   ALL.forEach(x => { (bookedBy.get(x.memberId) || bookedBy.set(x.memberId, []).get(x.memberId)).push(x); });
-  const rows = MEMBERS.filter(m => q ? (m.member_id + ' ' + (m.full_name || '')).toLowerCase().includes(q) : bookedBy.has(m.member_id)).map(m => {
+  const isOn = m => m.active !== false;
+  const counts = { all: MEMBERS.length, signed: MEMBERS.filter(m => m.pw_set_at && isOn(m)).length, not: MEMBERS.filter(m => !m.pw_set_at && isOn(m)).length, off: MEMBERS.filter(m => !isOn(m)).length };
+  const chips = $('member-chips'); chips.replaceChildren();
+  [['signed', 'Signed up'], ['not', 'Not signed up yet'], ['off', 'Inactive'], ['all', 'All']].forEach(([k, label]) => {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'mchip' + (MEMBER_FILTER === k ? ' on' : ''); b.textContent = `${label} ${counts[k]}`;
+    b.addEventListener('click', () => { MEMBER_FILTER = k; renderMembers(); }); chips.appendChild(b);
+  });
+  const pass = m => MEMBER_FILTER === 'all' || (MEMBER_FILTER === 'signed' && m.pw_set_at && isOn(m)) || (MEMBER_FILTER === 'not' && !m.pw_set_at && isOn(m)) || (MEMBER_FILTER === 'off' && !isOn(m));
+  const rows = MEMBERS.filter(m => pass(m) && (!q || (m.member_id + ' ' + (m.full_name || '')).toLowerCase().includes(q))).map(m => {
     const list = bookedBy.get(m.member_id) || [];
-    return { id: m.member_id, name: m.full_name || '', resetAt: m.cooldown_reset_at, hasPw: !!m.pw_set_at, locked: m.locked_until && new Date(m.locked_until) > new Date(), total: list.length,
+    return { id: m.member_id, name: m.full_name || '', resetAt: m.cooldown_reset_at, hasPw: !!m.pw_set_at, signedAt: m.pw_set_at, active: isOn(m), locked: m.locked_until && new Date(m.locked_until) > new Date(), total: list.length,
       now: weekCount(m.member_id, thisWeek, m.cooldown_reset_at), next: weekCount(m.member_id, nextWeek, m.cooldown_reset_at),
       last: list.reduce((a, x) => (x.date > a ? x.date : a), '') };
-  }).sort((a, b) => b.now - a.now || b.total - a.total || a.id.localeCompare(b.id));
+  }).sort((a, b) => (MEMBER_FILTER === 'signed' ? (b.signedAt || '').localeCompare(a.signedAt || '') : 0) || b.now - a.now || b.total - a.total || a.id.localeCompare(b.id));
   const shown = rows.slice(0, 100);
   body.replaceChildren();
   $('members-empty').classList.toggle('hidden', shown.length > 0);
-  $('members-named').textContent = `${MEMBERS.filter(m => m.full_name).length} of ${MEMBERS.length} students have entered their name.`;
-  $('members-shown').textContent = q ? `${rows.length} match${rows.length === 1 ? '' : 'es'}${rows.length > 100 ? ' (showing the first 100)' : ''}` : `${rows.length} student${rows.length === 1 ? '' : 's'} with bookings · search to find anyone else`;
+  $('members-named').textContent = `${counts.signed} of ${MEMBERS.length} students have signed up (made a password)${counts.off ? ` · ${counts.off} inactive` : ''}.`;
+  $('members-shown').textContent = `${rows.length} shown${rows.length > 100 ? ' (first 100, use search to find others)' : ''}`;
   shown.forEach(r => {
-    const tr = document.createElement('tr');
+    const tr = document.createElement('tr'); if (!r.active) tr.style.opacity = '.7';
     const idTd = document.createElement('td'); idTd.textContent = r.id;
+    { const t = document.createElement('span'); t.className = 'mtag ' + (!r.active ? 'off' : !r.name ? 'need' : 'act'); t.textContent = !r.active ? 'Inactive' : !r.name ? 'Needs name' : 'Active'; idTd.appendChild(t); }
     if (r.resetAt) { const s = document.createElement('small'); s.className = 'reset-note'; s.textContent = ` · limit reset ${new Date(r.resetAt).toLocaleDateString('en-PH', { month: 'short', day: 'numeric' })}`; idTd.appendChild(s); }
-    { const s = document.createElement('small'); s.className = 'reset-note'; s.textContent = r.locked ? ' · LOCKED (too many wrong tries)' : r.hasPw ? ' · has password' : ' · no password yet'; idTd.appendChild(s); }
+    if (r.locked) { const s = document.createElement('small'); s.className = 'reset-note'; s.textContent = ' · LOCKED (too many wrong tries)'; idTd.appendChild(s); }
     const nameTd = document.createElement('td');
     if (r.name) nameTd.textContent = r.name; else { const e = document.createElement('em'); e.className = 'reset-note'; e.textContent = 'Name not set yet'; nameTd.appendChild(e); }
+    const signTd = document.createElement('td'); signTd.textContent = r.signedAt ? new Date(r.signedAt).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' }) : '—';
     const totalTd = document.createElement('td'); totalTd.textContent = r.total;
     const weekTd = (n) => { const td = document.createElement('td'); const b = document.createElement('span'); b.className = 'limit-pill' + (n >= WEEKLY_LIMIT ? ' full' : n ? ' some' : ''); b.textContent = `${n} / ${WEEKLY_LIMIT}`; td.appendChild(b); if (n >= WEEKLY_LIMIT) { const f = document.createElement('small'); f.className = 'reset-note'; f.textContent = ' limit reached'; td.appendChild(f); } return td; };
     const lastTd = document.createElement('td'); lastTd.textContent = r.last ? shortDay(r.last) : '—';
-    const actTd = document.createElement('td'); const btn = document.createElement('button'); btn.className = 'row-action'; btn.textContent = 'Reset weekly limit';
-    btn.title = 'Use when the student had a valid reason for missing a booking';
-    btn.addEventListener('click', () => resetWeeklyLimit(r.id)); actTd.appendChild(btn);
-    const edit = document.createElement('button'); edit.className = 'row-action'; edit.textContent = r.name ? 'Edit name' : 'Set name'; edit.style.marginLeft = '6px';
-    edit.title = 'Correct the spelling of this student\'s name';
-    edit.addEventListener('click', () => editName(r.id, r.name)); actTd.appendChild(edit);
-    if (r.hasPw || r.locked) {
-      const rp = document.createElement('button'); rp.className = 'row-action'; rp.textContent = 'Reset password'; rp.style.marginLeft = '6px';
-      rp.title = 'Use when the student forgot their password. They make a new one the next time they sign in.';
-      rp.addEventListener('click', () => resetPassword(r.id, r.name)); actTd.appendChild(rp);
-    }
-    tr.append(idTd, nameTd, totalTd, weekTd(r.now), weekTd(r.next), lastTd, actTd); body.appendChild(tr);
+    const actTd = document.createElement('td');
+    const add = (label, title, fn) => { const b = document.createElement('button'); b.className = 'row-action'; b.textContent = label; b.title = title; if (actTd.childNodes.length) b.style.marginLeft = '6px'; b.addEventListener('click', fn); actTd.appendChild(b); };
+    if (r.active) {
+      add('Reset weekly limit', 'Use when the student had a valid reason for missing a booking', () => resetWeeklyLimit(r.id));
+      add(r.name ? 'Edit name' : 'Set name', "Correct the spelling of this student's name", () => editName(r.id, r.name));
+      if (r.hasPw || r.locked) add('Reset password', 'Use when the student forgot their password.', () => resetPassword(r.id, r.name));
+      add('Deactivate', 'Membership not renewed: blocks sign-in and cancels upcoming bookings', () => setActive(r.id, r.name, false));
+    } else add('Reactivate', 'Membership renewed: lets them sign in again with the same password', () => setActive(r.id, r.name, true));
+    tr.append(idTd, nameTd, signTd, totalTd, weekTd(r.now), weekTd(r.next), lastTd, actTd); body.appendChild(tr);
   });
 }
+
+async function setActive(id, name, on) {
+  const label = `${id}${name ? ' (' + name + ')' : ''}`;
+  if (!confirm(on ? `Reactivate ${label}?\n\nThey can sign in again with their old password.` : `Deactivate ${label}?\n\nThey will be signed out and cannot sign in until you reactivate them. Their upcoming bookings are cancelled and they leave all waiting lists. Their account, name and history are kept.`)) return;
+  const { data, error } = await sb.rpc('officer_set_member_active', { p_member_id: id, p_active: on, p_reason: on ? null : 'Did not renew' });
+  if (error) return failed(error, on ? 'Reactivating' : 'Deactivating');
+  if (!data || !data.ok) { alert('Could not change that member.'); return; }
+  await reloadAndRender();
+  toast(on ? `${id} is active again.` : `${id} is now inactive${data.cancelled ? `; ${data.cancelled} upcoming booking${data.cancelled === 1 ? '' : 's'} cancelled` : ''}.`);
+}
+
+// ----- Semester renewal -----
+function renewOpen() { $('renew-text').value = ''; $('renew-error').textContent = ''; $('renew-step1').classList.remove('hidden'); $('renew-step2').classList.add('hidden'); $('renew-modal').classList.remove('hidden'); $('renew-text').focus(); }
+function renewClose() { $('renew-modal').classList.add('hidden'); }
+async function renewCheck() {
+  $('renew-error').textContent = '';
+  const { data, error } = await sb.rpc('officer_semester_preview', { p_text: $('renew-text').value });
+  if (error) { $('renew-error').textContent = 'Could not check the list. Check your internet and try again.'; return; }
+  if (!data || !data.ok) { $('renew-error').textContent = 'No student IDs found. IDs look like 251-03182.'; return; }
+  const box = (n, label, bg, fg) => `<div style="background:${bg};color:${fg}"><b>${n}</b>${label}</div>`;
+  $('renew-sum').innerHTML = box(data.stay + data.back.length, 'will be Active', '#143d24', '#9be9b0') + box(data.new.length, 'new IDs to add', '#4d4216', '#ffd978') + box(data.drop.length, 'will become Inactive', '#4a1d22', '#ffb3b8');
+  const names = data.drop.slice(0, 30).map(d => d.id + (d.name ? ' ' + d.name : '')).join(' · ');
+  $('renew-detail').textContent = `${data.listed} IDs found in your list.` + (data.back.length ? ` ${data.back.length} inactive member(s) will be reactivated.` : '') + (data.drop.length ? ` Becoming inactive: ${names}${data.drop.length > 30 ? ` … and ${data.drop.length - 30} more` : ''}.` : '');
+  $('renew-warn').textContent = data.drop.length ? `Their ${data.bookings} upcoming booking${data.bookings === 1 ? '' : 's'} will be cancelled and cannot be restored automatically. You can reactivate any member later.` : 'No one will become inactive.';
+  $('renew-warn').classList.toggle('hidden', false);
+  $('renew-step1').classList.add('hidden'); $('renew-step2').classList.remove('hidden');
+}
+async function renewConfirm() {
+  if (!(await confirmWithPassword('Apply this semester renewal? Everyone not in your list becomes inactive.'))) return;
+  const { data, error } = await sb.rpc('officer_semester_apply', { p_text: $('renew-text').value, p_label: 'Did not renew' });
+  if (error || !data || !data.ok) return failed(error || new Error('failed'), 'Semester renewal');
+  renewClose(); await reloadAndRender();
+  toast(`Renewal applied: ${data.new} added, ${data.back} reactivated, ${data.drop} made inactive, ${data.cancelled} bookings cancelled.`);
+}
+$('renew-open').addEventListener('click', renewOpen);
+['renew-close', 'renew-cancel'].forEach(id => $(id).addEventListener('click', renewClose));
+$('renew-check').addEventListener('click', renewCheck);
+$('renew-back').addEventListener('click', () => { $('renew-step1').classList.remove('hidden'); $('renew-step2').classList.add('hidden'); });
+$('renew-confirm').addEventListener('click', renewConfirm);
 
 function show(view) {
   currentView = view;

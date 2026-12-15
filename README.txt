@@ -7,7 +7,7 @@ Files in this folder (this is what goes on GitHub / Vercel):
   index.html, style.css, app.js      member login, equipment, booking
   admin.html, admin.css, admin.js    officer dashboard (live updates, new-booking alerts)
   config.js                          your Supabase Project URL and anon key (edit this one)
-  assets/                            club emblem, logo and bow pictures
+                              club emblem, logo and bow pictures
   vercel.json                        Vercel settings
 
 SETUP (once)
@@ -119,3 +119,8 @@ MY RESERVATIONS / BOOKING HISTORY
 ANNOUNCEMENTS PLACEMENT: when posting, the officer chooses "Dashboard and Announcements tab", "Dashboard only" or "Announcements tab only". Students also have an Announcements tab in the top navigation bar. (Re-run 13-announcements.sql if you ran an earlier version: it adds the placement option.)
 
 LOADING SCREEN: the club logo shows while the app checks whether you are already signed in. Signed-in members go straight to the dashboard; others see the sign-in page.
+
+MEMBERSHIP / SEMESTER RENEWAL (needs 14-membership.sql, run it in the Supabase SQL Editor)
+Members page: filter chips (Signed up / Not signed up yet / Inactive / All), a signed-up date, and an Active / Inactive / Needs name tag.
+Each semester press "Semester renewal", paste the IDs that renewed, check the preview, then Confirm (asks for your password). Everyone not listed becomes Inactive.
+Inactive = cannot sign in ("Your membership is not active. Please PM the club officers to renew."), upcoming bookings are cancelled, removed from waiting lists. Their account, name, password and history are kept. Reactivate (button, or include them in the next list) and they sign in with the same password.

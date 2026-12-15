@@ -355,3 +355,12 @@ tbody tr:hover { background: rgba(61,220,106,.06); }
 .announce-thumbs img{width:72px;height:54px;object-fit:cover;border-radius:6px}
 
 .pw-wrap{width:min(100%,420px)}
+
+.member-chips { gap: 8px; padding-bottom: 8px; }
+.mchip { border: 1px solid var(--line); background: transparent; color: var(--text); border-radius: 999px; padding: 6px 13px; font: inherit; font-size: 13px; cursor: pointer; }
+.mchip.on { background: #3ddc6e; color: #082012; border-color: #3ddc6e; font-weight: 700; }
+.mtag { display: inline-block; border-radius: 999px; padding: 2px 9px; font-size: 11px; font-weight: 700; margin-left: 6px; }
+.mtag.act { background: #1f4d2b; color: #9be9b0; } .mtag.off { background: #3a3f3c; color: #c3cfc8; } .mtag.need { background: #4d4216; color: #ffd978; }
+.renew-text { width: 100%; box-sizing: border-box; border-radius: 10px; border: 1px solid var(--line); background: rgba(9,26,17,.6); color: var(--text); font: 14px/1.5 Consolas, monospace; padding: 10px; }
+.renew-sum { display: flex; gap: 8px; margin: 10px 0; } .renew-sum div { flex: 1; border-radius: 10px; padding: 10px 4px; text-align: center; font-size: 12px; } .renew-sum b { display: block; font-size: 24px; }
+.renew-warn { border: 1px solid #c9574a; background: #2a1412; color: #ffd0ca; border-radius: 10px; padding: 10px; font-size: 13px; }

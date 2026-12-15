@@ -129,12 +129,32 @@
         <div class="table-scroll"><table class="members-table cancels-table"><thead><tr><th>CANCELLED AT</th><th>CANCELLED BY</th><th>STUDENT</th><th>BOW</th><th>ORIGINAL DATE &amp; TIME</th><th>REASON</th><th>CREDIT RESTORED</th></tr></thead><tbody id="cancel-rows"></tbody></table></div>
         <p id="cancels-empty" class="members-note hidden">No cancellations yet.</p></section>
       <section class="secondary-panel hidden" id="members-panel"><div class="panel-heading"><div><span class="panel-icon">♙</span><h2>Members</h2></div><span id="members-result">Authorized members</span></div><p class="members-note">Each student can book <strong>2 times per week</strong> (Monday to Sunday). Below you can see how many times each student has booked. If a student missed a booking for a valid reason, press <strong>Reset weekly limit</strong> so their earlier bookings stop counting.</p>
-        <div class="members-tools"><input id="member-search" type="search" placeholder="Search a student ID or name" autocomplete="off"><span id="members-shown" class="members-shown"></span></div>
+        <div class="members-tools"><input id="member-search" type="search" placeholder="Search a student ID or name" autocomplete="off"><button type="button" class="row-action" id="renew-open">Semester renewal</button></div>
+        <div class="members-tools member-chips" id="member-chips"></div>
+        <p id="members-shown" class="members-note members-shown"></p>
         <p id="members-named" class="members-note members-named"></p>
-        <div class="table-scroll"><table class="members-table"><thead><tr><th>MEMBER ID</th><th>NAME</th><th>TOTAL BOOKINGS</th><th>THIS WEEK</th><th>NEXT WEEK</th><th>LAST BOOKING</th><th>ACTION</th></tr></thead><tbody id="member-rows"></tbody></table></div>
+        <div class="table-scroll"><table class="members-table"><thead><tr><th>MEMBER ID</th><th>NAME</th><th>SIGNED UP</th><th>TOTAL BOOKINGS</th><th>THIS WEEK</th><th>NEXT WEEK</th><th>LAST BOOKING</th><th>ACTION</th></tr></thead><tbody id="member-rows"></tbody></table></div>
         <p id="members-empty" class="members-note hidden">No students match. Student IDs look like 261-01097.</p></section>
     </main>
   </div>
+  </div>
+  <div id="renew-modal" class="scan-modal hidden" role="dialog" aria-modal="true" aria-labelledby="renew-title">
+    <div class="scan-card-wrap pw-wrap">
+      <button class="scan-close" id="renew-close" aria-label="Close">×</button>
+      <h2 id="renew-title">Semester renewal</h2>
+      <div id="renew-step1">
+        <p class="members-note">Paste the student IDs of everyone who <strong>renewed</strong> this semester (one per line, or copy the ID column from Excel). Everyone else will become <strong>Inactive</strong>. Nothing changes until you confirm.</p>
+        <textarea id="renew-text" class="renew-text" rows="8" placeholder="251-03182&#10;251-02061&#10;..." spellcheck="false"></textarea>
+        <p id="renew-error" class="merch-error" role="alert"></p>
+        <div class="bow-two"><button type="button" class="row-action" id="renew-cancel">Cancel</button><button type="button" class="remove-bow-button" id="renew-check">Check list</button></div>
+      </div>
+      <div id="renew-step2" class="hidden">
+        <div class="renew-sum" id="renew-sum"></div>
+        <p id="renew-detail" class="members-note"></p>
+        <p id="renew-warn" class="renew-warn"></p>
+        <div class="bow-two"><button type="button" class="row-action" id="renew-back">Back</button><button type="button" class="remove-bow-button" id="renew-confirm">Confirm renewal</button></div>
+      </div>
+    </div>
   </div>
   <!-- Scan a student's QR pass -->
   <div id="pw-modal" class="scan-modal hidden" role="dialog" aria-modal="true" aria-labelledby="pw-modal-title">
