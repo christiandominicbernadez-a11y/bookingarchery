@@ -364,3 +364,13 @@ tbody tr:hover { background: rgba(61,220,106,.06); }
 .renew-text { width: 100%; box-sizing: border-box; border-radius: 10px; border: 1px solid var(--line); background: rgba(9,26,17,.6); color: var(--text); font: 14px/1.5 Consolas, monospace; padding: 10px; }
 .renew-sum { display: flex; gap: 8px; margin: 10px 0; } .renew-sum div { flex: 1; border-radius: 10px; padding: 10px 4px; text-align: center; font-size: 12px; } .renew-sum b { display: block; font-size: 24px; }
 .renew-warn { border: 1px solid #c9574a; background: #2a1412; color: #ffd0ca; border-radius: 10px; padding: 10px; font-size: 13px; }
+
+/* ---- Bounce animations (pop-ups, messages, button press) ---- */
+@keyframes bounce-pop { 0% { transform: scale(.6); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+@keyframes bounce-fade { from { opacity: 0; } to { opacity: 1; } }
+.scan-modal:not(.hidden) { animation: bounce-fade .2s ease-out; }
+.scan-modal:not(.hidden) .scan-card-wrap { animation: bounce-pop .5s cubic-bezier(.34, 1.56, .64, 1); }
+.toast { animation: bounce-pop .5s cubic-bezier(.34, 1.56, .64, 1) !important; }
+button { transition: transform .15s; }
+button:active:not(:disabled) { transform: scale(.93); }
+@media (prefers-reduced-motion: reduce) { .scan-modal, .scan-card-wrap, .toast { animation: none !important; } button:active { transform: none; } }

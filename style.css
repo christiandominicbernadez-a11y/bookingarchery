@@ -673,3 +673,17 @@ input[type="date"] { color-scheme: dark; }
   .nav-link { font-size: 11.5px; padding: 8px 8px; }
   .nav-links { gap: 2px; }
 }
+
+/* ---- Bounce animations (pop-ups, cards, button press) ---- */
+@keyframes bounce-pop { 0% { transform: scale(.6); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+@keyframes bounce-fade { from { opacity: 0; } to { opacity: 1; } }
+.modal:not(.hidden) { animation: bounce-fade .2s ease-out; }
+.modal:not(.hidden) .modal-card { animation: bounce-pop .5s cubic-bezier(.34, 1.56, .64, 1); }
+.photo-viewer:not(.hidden) { animation: bounce-fade .2s ease-out; }
+.photo-viewer:not(.hidden) img { animation: bounce-pop .5s cubic-bezier(.34, 1.56, .64, 1); }
+.reservation-card, .equipment-card, .merch-card, .announce-card { animation: bounce-pop .5s cubic-bezier(.34, 1.56, .64, 1) backwards; }
+.reservation-card:nth-child(2), .equipment-card:nth-child(2), .merch-card:nth-child(2), .announce-card:nth-child(2) { animation-delay: .07s; }
+.reservation-card:nth-child(n+3), .equipment-card:nth-child(n+3), .merch-card:nth-child(n+3), .announce-card:nth-child(n+3) { animation-delay: .14s; }
+button { transition: transform .15s; }
+button:active:not(:disabled) { transform: scale(.93); }
+@media (prefers-reduced-motion: reduce) { .modal, .modal-card, .photo-viewer, .photo-viewer img, .reservation-card, .equipment-card, .merch-card, .announce-card { animation: none !important; } button:active { transform: none; } }
