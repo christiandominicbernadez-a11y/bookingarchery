@@ -681,9 +681,6 @@ input[type="date"] { color-scheme: dark; }
 .modal:not(.hidden) .modal-card { animation: bounce-pop .5s cubic-bezier(.34, 1.56, .64, 1); }
 .photo-viewer:not(.hidden) { animation: bounce-fade .2s ease-out; }
 .photo-viewer:not(.hidden) img { animation: bounce-pop .5s cubic-bezier(.34, 1.56, .64, 1); }
-.reservation-card, .equipment-card, .merch-card, .announce-card { animation: bounce-pop .5s cubic-bezier(.34, 1.56, .64, 1) backwards; }
-.reservation-card:nth-child(2), .equipment-card:nth-child(2), .merch-card:nth-child(2), .announce-card:nth-child(2) { animation-delay: .07s; }
-.reservation-card:nth-child(n+3), .equipment-card:nth-child(n+3), .merch-card:nth-child(n+3), .announce-card:nth-child(n+3) { animation-delay: .14s; }
 button { transition: transform .15s; }
 button:active:not(:disabled) { transform: scale(.93); }
-@media (prefers-reduced-motion: reduce) { .modal, .modal-card, .photo-viewer, .photo-viewer img, .reservation-card, .equipment-card, .merch-card, .announce-card { animation: none !important; } button:active { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .modal, .modal-card, .photo-viewer, .photo-viewer img { animation: none !important; } button:active { transform: none; } }
