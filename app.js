@@ -1218,11 +1218,16 @@ function renderEquipment() {
 
 // ---------- Start-up ----------
 
+function dataSignature() {
+  try { return JSON.stringify([BOWS, BOOKED, RESERVATIONS, WAITLIST, NOTES, [...OPEN_DATES], ANNOUNCEMENTS, new Date().toDateString()]); } catch { return String(Math.random()); }
+}
+
 async function periodicRefresh() {
   if (!sb || !currentMember() || document.hidden) return;
   try {
+    const before = dataSignature();
     await refreshData();
-    renderAll();
+    if (dataSignature() !== before) renderAll();   // only redraw when something actually changed (no flicker / re-animation)
   } catch (err) {
     console.error(err);
   }
