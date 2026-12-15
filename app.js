@@ -679,6 +679,11 @@ function backToLogin() {
 
 async function finishSignIn(memberId, fullName, token) {
   saveSession(memberId, token, fullName);
+  const pickedYear = (byId("login-year") || {}).value || "";
+  if (pickedYear && !byId("login-year").disabled) {
+    try { await srpc("student_set_year", { p_year: pickedYear }); } catch (e) { /* optional, never blocks sign-in */ }
+  }
+  if (byId("login-year")) { byId("login-year").value = ""; byId("login-year").disabled = false; byId("login-year").classList.remove("has-year"); }
   if (!fullName) {   // an officer cleared the name: type it once more
     showScreen("login-screen");
     showNameStep(memberId, true, true);
@@ -694,6 +699,26 @@ async function finishSignIn(memberId, fullName, token) {
   showPage("dashboard");
   renderAll();
 }
+
+let YEAR_LOOKUP = 0;
+function setupYearBox() {
+  const idBox = byId("member-id"), sel = byId("login-year");
+  if (!idBox || !sel) return;
+  const paint = () => sel.classList.toggle("has-year", !!sel.value);
+  sel.addEventListener("change", paint);
+  idBox.addEventListener("input", () => {
+    const v = idBox.value.trim();
+    if (!/^\d{3}-\d{5}$/.test(v)) { sel.disabled = false; return; }
+    const n = ++YEAR_LOOKUP;
+    sb.rpc("member_status", { p_member_id: v }).then(({ data }) => {
+      if (n !== YEAR_LOOKUP || !data || !data.ok) return;
+      if (data.year_level) sel.value = data.year_level;
+      sel.disabled = !!data.year_locked;
+      paint();
+    }).catch(() => {});
+  });
+}
+setupYearBox();
 
 async function signIn(memberId) {
   const cleaned = memberId.trim().toUpperCase();

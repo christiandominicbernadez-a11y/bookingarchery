@@ -124,3 +124,9 @@ MEMBERSHIP / SEMESTER RENEWAL (needs 14-membership.sql, run it in the Supabase S
 Members page: filter chips (Signed up / Not signed up yet / Inactive / All), a signed-up date, and an Active / Inactive / Needs name tag.
 Each semester press "Semester renewal", paste the IDs that renewed, check the preview, then Confirm (asks for your password). Everyone not listed becomes Inactive.
 Inactive = cannot sign in ("Your membership is not active. Please PM the club officers to renew."), upcoming bookings are cancelled, removed from waiting lists. Their account, name, password and history are kept. Reactivate (button, or include them in the next list) and they sign in with the same password.
+
+YEAR LEVEL, PROGRAM AND PRINTABLE MEMBERS LIST (needs 15-year-level.sql, then 16-import-members-pdf.sql)
+Sign-in screen: an optional "Year level" box at the right of the ID box. Students can skip it. It is saved after they sign in and shows next time.
+Members page: Program and Year columns, a "Missing year" filter, Edit year / Program / Lock year / Unlock year per student, and "Lock year editing for everyone". Officers can always edit a year, even when locked.
+Print members list: opens the club's List of Members layout (letterhead, A.Y., green table) for printing or "Save as PDF". Warns first if some members have no year or program. Optional signature column. "Excel" downloads the same list. Needs letterhead.jpg in the site root.
+16-import-members-pdf.sql: imports 719 members from the club PDF (official name, program, year). Skipped 3 IDs with typos in the PDF: 241-092090, 231-0907, 241-001614.

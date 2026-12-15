@@ -690,3 +690,10 @@ button:active:not(:disabled) { transform: scale(.93); }
 .page:not(.hidden) { animation: bounce-tab .5s cubic-bezier(.34, 1.56, .64, 1); }
 .nav-link:active { transform: scale(.92); }
 @media (prefers-reduced-motion: reduce) { .page { animation: none !important; } }
+
+/* Optional year level inside the ID box */
+#login-form .input-wrap input { padding-right: 112px; }
+.year-select { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); width: 100px; height: 36px; border: 0; border-left: 1px solid var(--line, #2f5a40); background: transparent; color: #9bd0ae; font: inherit; font-size: 13px; padding: 0 4px 0 10px; cursor: pointer; }
+.year-select option { background: #0d1b13; color: #e8f2ec; }
+.year-select:disabled { opacity: .45; cursor: not-allowed; }
+.year-select.has-year { color: #fff; font-weight: 700; }

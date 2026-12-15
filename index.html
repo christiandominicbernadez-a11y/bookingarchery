@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>CSU Archery Club | Equipment Reservations</title>
-  <link rel="stylesheet" href="style.css?v=20261215b">
+  <link rel="stylesheet" href="style.css?v=20261216">
   <link rel="manifest" href="manifest.webmanifest">
   <meta name="theme-color" content="#061a0f">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -41,6 +41,9 @@
         <div class="input-wrap">
           <span class="input-icon" aria-hidden="true">♙</span>
           <input id="member-id" name="member-id" type="text" placeholder="e.g. 261-00000" autocomplete="username" required>
+          <select id="login-year" class="year-select" aria-label="Year level (optional)">
+            <option value="">Year level</option><option value="I">I</option><option value="II">II</option><option value="III">III</option><option value="IV">IV</option>
+          </select>
         </div>
         <button class="button button-gold full-width" type="submit">Continue <span>→</span></button>
         <p id="login-message" class="form-message" role="status"></p>

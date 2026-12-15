@@ -62,12 +62,13 @@ async function fetchAllReservations() {
 let MERCH = [], MERCH_MISSING = false;
 let MAINT = [], EQUIP_MISSING = false;
 let ANN = [], ANN_MISSING = false;
+let YEAR_MISSING = false, YEAR_LOCK_ALL = false;
 
 async function loadAll() {
   const [res, bows, members, od, log, wl, mer, mnt, ann] = await Promise.all([
     fetchAllReservations(),
     sb.from('bows').select('*').order('id'),
-    sb.from('members').select('member_id, cooldown_reset_at, full_name, pw_set_at, locked_until, active, inactive_at, inactive_reason').order('member_id'),
+    sb.from('members').select('member_id, cooldown_reset_at, full_name, pw_set_at, locked_until, active, inactive_at, inactive_reason, year_level, year_locked, program, official_name').order('member_id'),
     sb.from('open_dates').select('date'),
     sb.from('activity_log').select('*').order('at', { ascending: false }).limit(500),
     sb.from('waitlist').select('*'),
@@ -83,8 +84,14 @@ async function loadAll() {
   OPEN = new Set(od.data.map(r => r.date));
   ALL = res.data.map(fromRow);
   BOWS = bows.data;
-  if (members.error) throw members.error;
+  YEAR_MISSING = false;
+  if (members.error) {   // new year/program columns not installed yet (15-year-level.sql): fall back to the older list
+    const old = await sb.from('members').select('member_id, cooldown_reset_at, full_name, pw_set_at, locked_until, active, inactive_at, inactive_reason').order('member_id');
+    if (old.error) throw old.error;
+    members.data = old.data; YEAR_MISSING = true;
+  }
   MEMBERS = members.data || [];
+  try { const st = await sb.from('app_settings').select('value').eq('key', 'year_locked_all').maybeSingle(); YEAR_LOCK_ALL = !!(st.data && st.data.value === 'true'); } catch (e) { YEAR_LOCK_ALL = false; }
   MEMBER_TOTAL = MEMBERS.length;
   MAINT = mnt.error ? [] : (mnt.data || []);   // optional until 12-equipment-management.sql is run
   EQUIP_MISSING = !!mnt.error;
@@ -607,6 +614,10 @@ const ACTION_TEXT = {
   add_bow: d => `Added equipment: ${d.name} (${d.type})`,
   edit_bow: d => `Edited equipment: ${d.name} (${d.type})`,
   remove_bow: d => `Removed equipment: ${d.name} (${d.type})`,
+  edit_year: d => `Set the year of ${d.member_id}: ${d.old || 'none'} to ${d.new || 'none'}`,
+  edit_program: d => `Set the program of ${d.member_id} to ${d.new || 'none'}`,
+  year_lock: d => `${d.locked ? 'Locked' : 'Unlocked'} the year of ${d.member_id}`,
+  year_lock_all: d => d.locked ? 'Locked year editing for everyone' : 'Unlocked year editing for everyone',
   member_deactivate: d => `Made ${d.member_id} inactive (${d.cancelled || 0} upcoming bookings cancelled)`,
   member_reactivate: d => `Reactivated ${d.member_id}`,
   semester_renewal: d => `Semester renewal: ${d.listed} IDs listed, ${d.new} added, ${d.reactivated} reactivated, ${d.deactivated} made inactive, ${d.cancelled} bookings cancelled`,
@@ -616,7 +627,7 @@ const ACTION_TEXT = {
   borrow_undo_pickup: d => `Undid a pickup: ${who(d.member_id)} · ${d.bow} · ${d.date}`,
   borrow_undo_return: d => `Undid a return: ${who(d.member_id)} · ${d.bow} · ${d.date}`
 };
-const ACTION_LABEL = { member_deactivate: 'Made inactive', member_reactivate: 'Reactivated member', semester_renewal: 'Semester renewal', cancel_reservation: 'Cancelled booking', reset_weekly_limit: 'Reset weekly limit', edit_name: 'Changed name', reset_password: 'Reset password', open_date: 'Opened date', close_date: 'Closed date', bow_record: 'Maintenance record', ann_add: 'Posted announcement', ann_edit: 'Edited announcement', ann_remove: 'Deleted announcement', merch_add: 'Added merch', merch_edit: 'Edited merch', merch_remove: 'Removed merch', add_bow: 'Added equipment', edit_bow: 'Edited equipment', remove_bow: 'Removed equipment', delete_reservations: 'Deleted data', borrow_pickup: 'Picked up', borrow_return: 'Returned', borrow_undo_pickup: 'Undid pickup', borrow_undo_return: 'Undid return' };
+const ACTION_LABEL = { edit_year: 'Changed year', edit_program: 'Changed program', year_lock: 'Year lock', year_lock_all: 'Year lock (everyone)', member_deactivate: 'Made inactive', member_reactivate: 'Reactivated member', semester_renewal: 'Semester renewal', cancel_reservation: 'Cancelled booking', reset_weekly_limit: 'Reset weekly limit', edit_name: 'Changed name', reset_password: 'Reset password', open_date: 'Opened date', close_date: 'Closed date', bow_record: 'Maintenance record', ann_add: 'Posted announcement', ann_edit: 'Edited announcement', ann_remove: 'Deleted announcement', merch_add: 'Added merch', merch_edit: 'Edited merch', merch_remove: 'Removed merch', add_bow: 'Added equipment', edit_bow: 'Edited equipment', remove_bow: 'Removed equipment', delete_reservations: 'Deleted data', borrow_pickup: 'Picked up', borrow_return: 'Returned', borrow_undo_pickup: 'Undid pickup', borrow_undo_return: 'Undid return' };
 function who(id) { const n = nameOf(id); return n ? `${n} (${id})` : id; }
 
 // Opening or closing many dates at once becomes one line.
@@ -824,16 +835,17 @@ function renderMembers() {
   const bookedBy = new Map();
   ALL.forEach(x => { (bookedBy.get(x.memberId) || bookedBy.set(x.memberId, []).get(x.memberId)).push(x); });
   const isOn = m => m.active !== false;
-  const counts = { all: MEMBERS.length, signed: MEMBERS.filter(m => m.pw_set_at && isOn(m)).length, not: MEMBERS.filter(m => !m.pw_set_at && isOn(m)).length, off: MEMBERS.filter(m => !isOn(m)).length };
+  const counts = { noyear: MEMBERS.filter(m => isOn(m) && !m.year_level).length, all: MEMBERS.length, signed: MEMBERS.filter(m => m.pw_set_at && isOn(m)).length, not: MEMBERS.filter(m => !m.pw_set_at && isOn(m)).length, off: MEMBERS.filter(m => !isOn(m)).length };
+  $('year-lock-all').checked = YEAR_LOCK_ALL; $('year-tools').classList.toggle('hidden', YEAR_MISSING);
   const chips = $('member-chips'); chips.replaceChildren();
-  [['signed', 'Signed up'], ['not', 'Not signed up yet'], ['off', 'Inactive'], ['all', 'All']].forEach(([k, label]) => {
+  [['signed', 'Signed up'], ['not', 'Not signed up yet'], ['off', 'Inactive'], ...(YEAR_MISSING ? [] : [['noyear', 'Missing year']]), ['all', 'All']].forEach(([k, label]) => {
     const b = document.createElement('button'); b.type = 'button'; b.className = 'mchip' + (MEMBER_FILTER === k ? ' on' : ''); b.textContent = `${label} ${counts[k]}`;
     b.addEventListener('click', () => { MEMBER_FILTER = k; renderMembers(); }); chips.appendChild(b);
   });
-  const pass = m => MEMBER_FILTER === 'all' || (MEMBER_FILTER === 'signed' && m.pw_set_at && isOn(m)) || (MEMBER_FILTER === 'not' && !m.pw_set_at && isOn(m)) || (MEMBER_FILTER === 'off' && !isOn(m));
+  const pass = m => MEMBER_FILTER === 'all' || (MEMBER_FILTER === 'signed' && m.pw_set_at && isOn(m)) || (MEMBER_FILTER === 'not' && !m.pw_set_at && isOn(m)) || (MEMBER_FILTER === 'off' && !isOn(m)) || (MEMBER_FILTER === 'noyear' && isOn(m) && !m.year_level);
   const rows = MEMBERS.filter(m => pass(m) && (!q || (m.member_id + ' ' + (m.full_name || '')).toLowerCase().includes(q))).map(m => {
     const list = bookedBy.get(m.member_id) || [];
-    return { id: m.member_id, name: m.full_name || '', resetAt: m.cooldown_reset_at, hasPw: !!m.pw_set_at, signedAt: m.pw_set_at, active: isOn(m), locked: m.locked_until && new Date(m.locked_until) > new Date(), total: list.length,
+    return { id: m.member_id, name: m.full_name || '', program: m.program || '', year: m.year_level || '', yLocked: !!m.year_locked,  resetAt: m.cooldown_reset_at, hasPw: !!m.pw_set_at, signedAt: m.pw_set_at, active: isOn(m), locked: m.locked_until && new Date(m.locked_until) > new Date(), total: list.length,
       now: weekCount(m.member_id, thisWeek, m.cooldown_reset_at), next: weekCount(m.member_id, nextWeek, m.cooldown_reset_at),
       last: list.reduce((a, x) => (x.date > a ? x.date : a), '') };
   }).sort((a, b) => (MEMBER_FILTER === 'signed' ? (b.signedAt || '').localeCompare(a.signedAt || '') : 0) || b.now - a.now || b.total - a.total || a.id.localeCompare(b.id));
@@ -851,6 +863,10 @@ function renderMembers() {
     const nameTd = document.createElement('td');
     if (r.name) nameTd.textContent = r.name; else { const e = document.createElement('em'); e.className = 'reset-note'; e.textContent = 'Name not set yet'; nameTd.appendChild(e); }
     const signTd = document.createElement('td'); signTd.textContent = r.signedAt ? new Date(r.signedAt).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' }) : '—';
+    const progTd = document.createElement('td'); progTd.textContent = r.program || '—';
+    const yrTd = document.createElement('td');
+    if (r.year) yrTd.textContent = r.year; else { const t = document.createElement('span'); t.className = 'mtag need'; t.textContent = 'not set'; t.style.marginLeft = '0'; yrTd.appendChild(t); }
+    if (r.yLocked) { const t = document.createElement('span'); t.className = 'mtag off'; t.textContent = '🔒 locked'; yrTd.appendChild(t); }
     const totalTd = document.createElement('td'); totalTd.textContent = r.total;
     const weekTd = (n) => { const td = document.createElement('td'); const b = document.createElement('span'); b.className = 'limit-pill' + (n >= WEEKLY_LIMIT ? ' full' : n ? ' some' : ''); b.textContent = `${n} / ${WEEKLY_LIMIT}`; td.appendChild(b); if (n >= WEEKLY_LIMIT) { const f = document.createElement('small'); f.className = 'reset-note'; f.textContent = ' limit reached'; td.appendChild(f); } return td; };
     const lastTd = document.createElement('td'); lastTd.textContent = r.last ? shortDay(r.last) : '—';
@@ -860,11 +876,96 @@ function renderMembers() {
       add('Reset weekly limit', 'Use when the student had a valid reason for missing a booking', () => resetWeeklyLimit(r.id));
       add(r.name ? 'Edit name' : 'Set name', "Correct the spelling of this student's name", () => editName(r.id, r.name));
       if (r.hasPw || r.locked) add('Reset password', 'Use when the student forgot their password.', () => resetPassword(r.id, r.name));
+      if (!YEAR_MISSING) {
+        add('Edit year', "Set or fix this student's year level (works even when locked)", () => editYear(r.id, r.year));
+        add('Program', "Set or fix this student's program", () => editProgram(r.id, r.program));
+        add(r.yLocked ? 'Unlock year' : 'Lock year', r.yLocked ? 'Let this student change their own year again' : 'Stop this student from changing their own year', () => setYearLock(r.id, !r.yLocked));
+      }
       add('Deactivate', 'Membership not renewed: blocks sign-in and cancels upcoming bookings', () => setActive(r.id, r.name, false));
     } else add('Reactivate', 'Membership renewed: lets them sign in again with the same password', () => setActive(r.id, r.name, true));
-    tr.append(idTd, nameTd, signTd, totalTd, weekTd(r.now), weekTd(r.next), lastTd, actTd); body.appendChild(tr);
+    tr.append(idTd, nameTd, progTd, yrTd, signTd, totalTd, weekTd(r.now), weekTd(r.next), lastTd, actTd); body.appendChild(tr);
   });
 }
+
+async function editYear(id, cur) {
+  const v = prompt(`Year level for ${id}: type I, II, III or IV (leave empty to clear).`, cur || '');
+  if (v === null) return;
+  const y = v.trim().toUpperCase().replace(/^([1-4])$/, n => ['', 'I', 'II', 'III', 'IV'][n]);
+  if (y && !['I', 'II', 'III', 'IV'].includes(y)) { alert('Please type I, II, III or IV.'); return; }
+  const { data, error } = await sb.rpc('officer_set_year', { p_member_id: id, p_year: y });
+  if (error) return failed(error, 'Saving the year');
+  if (!data || !data.ok) { alert('Could not save the year.'); return; }
+  await reloadAndRender(); toast(y ? `${id} is now year ${y}.` : `Year cleared for ${id}.`);
+}
+async function editProgram(id, cur) {
+  const v = prompt(`Program for ${id} (for example BSIT, BSA, BS Psych):`, cur || '');
+  if (v === null) return;
+  const { data, error } = await sb.rpc('officer_set_program', { p_member_id: id, p_program: v });
+  if (error) return failed(error, 'Saving the program');
+  if (!data || !data.ok) { alert('Could not save the program.'); return; }
+  await reloadAndRender(); toast(`Program saved for ${id}.`);
+}
+async function setYearLock(id, on) {
+  const { data, error } = await sb.rpc('officer_set_year_lock', { p_member_id: id, p_locked: on });
+  if (error) return failed(error, 'Changing the lock');
+  if (!data || !data.ok) { alert('Could not change the lock.'); return; }
+  await reloadAndRender(); toast(on ? `${id}'s year is locked.` : `${id}'s year can be edited again.`);
+}
+async function setYearLockAll(on) {
+  const { data, error } = await sb.rpc('officer_set_year_lock_all', { p_locked: on });
+  if (error) { $('year-lock-all').checked = !on; return failed(error, 'Changing the lock'); }
+  if (!data || !data.ok) { $('year-lock-all').checked = !on; alert('Could not change the lock.'); return; }
+  YEAR_LOCK_ALL = on; toast(on ? 'Year editing is locked for everyone.' : 'Students can edit their year again.');
+}
+
+// ----- Printable members list -----
+function academicYear() { const d = new Date(), y = d.getFullYear(); return d.getMonth() >= 5 ? `${y} – ${y + 1}` : `${y - 1} – ${y}`; }
+function listRows() {
+  const nm = m => (m.official_name || m.full_name || '').trim();
+  return MEMBERS.filter(m => m.active !== false).map(m => ({ id: m.member_id, name: nm(m), program: m.program || '', year: m.year_level || '' }))
+    .sort((a, b) => (a.name ? 0 : 1) - (b.name ? 0 : 1) || a.name.toLowerCase().localeCompare(b.name.toLowerCase()) || a.id.localeCompare(b.id));
+}
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+function printMembersList() {
+  const rows = listRows();
+  if (!rows.length) { alert('There are no active members to print.'); return; }
+  const noYear = rows.filter(r => !r.year).length, noProg = rows.filter(r => !r.program).length;
+  if ((noYear || noProg) && !confirm(`${noYear} member${noYear === 1 ? ' has' : 's have'} no year level and ${noProg} ${noProg === 1 ? 'has' : 'have'} no program.\n\nTheir cells will be blank on the printed list. Print anyway?\n\n(Press Cancel, then use the "Missing year" filter to fill them in.)`)) return;
+  const sign = $('print-sign') && $('print-sign').checked;
+  const cols = sign ? 6 : 5, base = new URL('.', location.href).href;
+  const body = rows.map((r, i) => `<tr><td class="c">${i + 1}</td><td class="c">${esc(r.id)}</td><td>${esc(r.name) || '<i>(name not entered yet)</i>'}</td><td>${esc(r.program)}</td><td class="c">${esc(r.year)}</td>${sign ? '<td></td>' : ''}</tr>`).join('');
+  const html = `<!doctype html><html><head><meta charset="utf-8"><title>List of Members</title><style>
+    @page { size: A4; margin: 8mm 10mm 20mm; }
+    body { margin: 0; font-family: Arial, Helvetica, sans-serif; color: #000; }
+    table { width: 100%; border-collapse: collapse; font-size: 11.5pt; }
+    thead { display: table-header-group; }
+    .lh td { padding: 0 0 6px; border: 0; } .lh img { width: 100%; display: block; }
+    .ttl td { border: 0; text-align: center; font-weight: bold; font-size: 14pt; padding: 8px 0 12px; line-height: 1.5; }
+    th { background: #6aa84f; border: 1px solid #000; padding: 3px 4px; font-size: 11pt; }
+    th small { font-weight: normal; }
+    td { border: 1px solid #000; padding: 2px 5px; } td.c { text-align: center; } tr { page-break-inside: avoid; }
+    .foot { position: fixed; bottom: 0; left: 0; right: 0; text-align: center; font-size: 9pt; }
+  </style></head><body>
+  <table><thead>
+    <tr class="lh"><td colspan="${cols}"><img src="${base}letterhead.jpg"></td></tr>
+    <tr class="ttl"><td colspan="${cols}">LIST OF MEMBERS<br>A.Y. ${academicYear()}</td></tr>
+    <tr><th style="width:9%">NO.</th><th style="width:16%">ID NUMBER</th><th>FULL NAME<br><small>(Last Name, First Name, Middle Initial)</small></th><th style="width:17%">PROGRAM</th><th style="width:8%">YEAR</th>${sign ? '<th style="width:20%">SIGNATURE</th>' : ''}</tr>
+  </thead><tbody>${body}</tbody></table>
+  <div class="foot">CSU Archery Club | csuarcheryclubmaincampus@gmail.com | List of Members</div></body></html>`;
+  const f = document.createElement('iframe'); f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
+  document.body.appendChild(f); f.srcdoc = html;
+  f.onload = () => { const img = f.contentDocument.images[0]; const go = () => { f.contentWindow.focus(); f.contentWindow.print(); setTimeout(() => f.remove(), 60000); };
+    if (img && !img.complete) { img.onload = go; img.onerror = go; } else go(); };
+}
+function downloadMembersXlsx() {
+  const rows = listRows();
+  const bytes = buildXlsx('Members', ['No.', 'Student ID', 'Full name', 'Program', 'Year'], rows.map((r, i) => [i + 1, r.id, r.name, r.program, r.year]), { widths: [6, 13, 40, 18, 8] });
+  const link = document.createElement('a'); link.href = URL.createObjectURL(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+  link.download = `csuac-members-${today()}.xlsx`; document.body.appendChild(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(link.href), 2000);
+}
+$('print-members').addEventListener('click', printMembersList);
+$('print-members-xlsx').addEventListener('click', downloadMembersXlsx);
+$('year-lock-all').addEventListener('change', e => setYearLockAll(e.target.checked));
 
 async function setActive(id, name, on) {
   const label = `${id}${name ? ' (' + name + ')' : ''}`;
