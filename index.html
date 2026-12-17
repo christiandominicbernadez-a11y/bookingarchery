@@ -4,6 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>CSU Archery Club | Equipment Reservations</title>
+  <script>try{var t=localStorage.getItem("csuac-theme");if(t&&t!=="green")document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
   <link rel="stylesheet" href="style.css?v=20261216">
   <link rel="manifest" href="manifest.webmanifest">
   <meta name="theme-color" content="#061a0f">
@@ -115,8 +116,15 @@
         <button class="nav-link" data-page="equipment">Equipment</button>
         <button class="nav-link" data-page="announcements">Announcements</button>
         <button class="nav-link" data-page="merch">Merch</button>
-        <button class="nav-link" id="sign-out">⇥ &nbsp; Sign out</button>
       </nav>
+      <button class="menu-btn" id="menu-btn" type="button" aria-label="Menu" aria-haspopup="true" aria-expanded="false"><i></i><i></i><i></i></button>
+      <div class="user-menu hidden" id="user-menu" role="menu">
+        <button type="button" role="menuitem" id="menu-info">👤 &nbsp;Your Info</button>
+        <button type="button" role="menuitem" id="menu-history">🕘 &nbsp;Booking History</button>
+        <button type="button" role="menuitem" id="menu-theme">🎨 &nbsp;Theme</button>
+        <hr>
+        <button type="button" role="menuitem" id="sign-out" class="menu-out">⎋ &nbsp;Sign out</button>
+      </div>
     </header>
 
     <main class="main-content">
@@ -242,6 +250,45 @@
   <div id="photo-viewer" class="photo-viewer hidden" role="dialog" aria-modal="true" aria-label="Photo">
     <button class="photo-viewer-close" type="button" aria-label="Close">×</button>
     <img id="photo-viewer-img" alt="">
+  </div>
+
+  <div id="info-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="info-title">
+    <div class="modal-card info-card">
+      <button class="modal-close" id="close-info" type="button" aria-label="Close">×</button>
+      <h2 id="info-title">Your Info</h2>
+      <div id="info-body">
+        <label>Name</label><div class="info-field" id="info-name"></div>
+        <label>Student ID</label><div class="info-field" id="info-id"></div>
+        <label>Program</label><div class="info-field" id="info-program"></div>
+        <label for="info-year">Year level</label>
+        <select id="info-year"><option value="">Not set</option><option value="I">I</option><option value="II">II</option><option value="III">III</option><option value="IV">IV</option></select>
+        <p id="info-message" class="form-message" role="status"></p>
+        <button class="button button-gold full-width" id="info-save" type="button">Save</button>
+        <button class="button button-outline full-width" id="info-pw-toggle" type="button" style="margin-top:12px">Change password</button>
+        <form id="info-pw-form" class="hidden" autocomplete="off">
+          <label for="pw-old">Current password</label><input id="pw-old" type="password" autocomplete="current-password">
+          <label for="pw-new">New password</label><input id="pw-new" type="password" autocomplete="new-password">
+          <label for="pw-new2">Type the new password again</label><input id="pw-new2" type="password" autocomplete="new-password">
+          <p id="pw-change-message" class="form-message" role="status"></p>
+          <button class="button button-gold full-width" type="submit">Save new password</button>
+        </form>
+        <p class="muted" style="font-size:12px;margin-top:14px">Passwords are stored scrambled, so nobody can read them. If you forget yours, ask an officer to reset it.</p>
+      </div>
+    </div>
+  </div>
+
+  <div id="theme-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="theme-title">
+    <div class="modal-card info-card">
+      <button class="modal-close" id="close-theme" type="button" aria-label="Close">×</button>
+      <h2 id="theme-title">Theme</h2>
+      <div class="theme-grid" id="theme-grid">
+        <button type="button" class="theme-sw" data-theme-pick="green"><span class="tc" style="background:#0a1d12;--a:#3ddc6a"></span>Green</button>
+        <button type="button" class="theme-sw" data-theme-pick="red"><span class="tc" style="background:#2a0d12;--a:#e23d57"></span>Red</button>
+        <button type="button" class="theme-sw" data-theme-pick="purple"><span class="tc" style="background:#1d0d2c;--a:#a855f7"></span>Purple</button>
+        <button type="button" class="theme-sw" data-theme-pick="light"><span class="tc" style="background:#f3f6f4;--a:#0f9d6a"></span>Light</button>
+      </div>
+      <p class="muted" style="font-size:12px;margin-top:14px">Your choice is remembered on this device.</p>
+    </div>
   </div>
 
   <div id="history-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="history-title">

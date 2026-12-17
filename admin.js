@@ -1296,3 +1296,14 @@ $('announce-form').addEventListener('submit', async event => {
     console.error(err); msg.textContent = err && err.message ? err.message : 'Could not post. Check your connection and try again.';
   } finally { button.disabled = false; }
 });
+
+
+// ----- Theme (shared with the member site) -----
+(function () {
+  const sel = document.getElementById('admin-theme'); if (!sel) return;
+  const cur = document.documentElement.getAttribute('data-theme') || 'green'; sel.value = cur;
+  sel.addEventListener('change', () => {
+    const v = sel.value; if (v === 'green') document.documentElement.removeAttribute('data-theme'); else document.documentElement.setAttribute('data-theme', v);
+    try { localStorage.setItem('csuac-theme', v); } catch (e) { /* not remembered */ }
+  });
+})();

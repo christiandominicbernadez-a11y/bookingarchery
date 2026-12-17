@@ -130,3 +130,8 @@ Sign-in screen: an optional "Year level" box at the right of the ID box. Student
 Members page: Program and Year columns, a "Missing year" filter, Edit year / Program / Lock year / Unlock year per student, and "Lock year editing for everyone". Officers can always edit a year, even when locked.
 Print members list: opens the club's List of Members layout (letterhead, A.Y., green table) for printing or "Save as PDF". Warns first if some members have no year or program. Optional signature column. "Excel" downloads the same list. Needs letterhead.jpg in the site root.
 16-import-members-pdf.sql: imports 719 members from the club PDF (official name, program, year). Skipped 3 IDs with typos in the PDF: 241-092090, 231-0907, 241-001614.
+
+MENU, YOUR INFO AND THEMES
+- Students: the three-line button (top right) holds Your Info, Booking History, Theme and Sign out.
+- Your Info: shows name, ID, program; edit year level (unless locked); change password. Passwords are stored hashed, so they cannot be shown. Needs 17-your-info.sql run in Supabase.
+- Theme: Green, Red, Purple or Light, saved on that device. Officers have a Theme box in the top bar.

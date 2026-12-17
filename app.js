@@ -1103,6 +1103,76 @@ function renderHistory() {
   if (!rows.length) { const p = document.createElement("p"); p.className = "muted"; p.textContent = "Nothing here yet."; list.appendChild(p); return; }
   rows.forEach(item => list.appendChild(reservationCard(item)));
 }
+
+// ---------- Three-line menu: Your Info, Booking History, Theme, Sign out ----------
+function applyTheme(name) {
+  const root = document.documentElement;
+  if (!name || name === "green") root.removeAttribute("data-theme"); else root.setAttribute("data-theme", name);
+  try { localStorage.setItem("csuac-theme", name || "green"); } catch (e) { /* private mode: just not remembered */ }
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute("content", name === "light" ? "#f3f6f4" : name === "red" ? "#0a0306" : name === "purple" ? "#06030d" : "#030906");
+  document.querySelectorAll("[data-theme-pick]").forEach(b => b.classList.toggle("on", b.dataset.themePick === (name || "green")));
+}
+function currentThemeName() { return document.documentElement.getAttribute("data-theme") || "green"; }
+
+function setupUserMenu() {
+  const menu = byId("user-menu"), btn = byId("menu-btn");
+  document.body.appendChild(menu);   // outside the header so the header's effects cannot clip it
+  const close = () => { menu.classList.add("hidden"); btn.setAttribute("aria-expanded", "false"); };
+  btn.addEventListener("click", e => { e.stopPropagation(); const open = menu.classList.contains("hidden"); if (open) menu.style.top = Math.round(btn.getBoundingClientRect().bottom + 8) + "px"; menu.classList.toggle("hidden", !open); btn.setAttribute("aria-expanded", String(open)); });
+  document.addEventListener("click", e => { if (!menu.contains(e.target) && e.target !== btn) close(); });
+  document.addEventListener("keydown", e => { if (e.key === "Escape") close(); });
+  byId("menu-info").addEventListener("click", () => { close(); openInfo(); });
+  byId("menu-history").addEventListener("click", () => { close(); openHistory(); });
+  byId("menu-theme").addEventListener("click", () => { close(); applyTheme(currentThemeName()); byId("theme-modal").classList.remove("hidden"); });
+  byId("sign-out").addEventListener("click", () => { close(); signOut(); });
+  byId("close-info").addEventListener("click", () => byId("info-modal").classList.add("hidden"));
+  byId("close-theme").addEventListener("click", () => byId("theme-modal").classList.add("hidden"));
+  ["info-modal", "theme-modal"].forEach(id => byId(id).addEventListener("click", e => { if (e.target === byId(id)) byId(id).classList.add("hidden"); }));
+  document.querySelectorAll("[data-theme-pick]").forEach(b => b.addEventListener("click", () => applyTheme(b.dataset.themePick)));
+  byId("info-save").addEventListener("click", saveInfoYear);
+  byId("info-pw-toggle").addEventListener("click", () => byId("info-pw-form").classList.toggle("hidden"));
+  byId("info-pw-form").addEventListener("submit", changePassword);
+  applyTheme(currentThemeName());
+}
+
+async function openInfo() {
+  byId("info-modal").classList.remove("hidden");
+  byId("info-message").textContent = ""; byId("pw-change-message").textContent = "";
+  byId("info-pw-form").classList.add("hidden"); byId("info-pw-form").reset();
+  byId("info-name").textContent = MY_NAME || "…"; byId("info-id").textContent = currentMember() || "";
+  byId("info-program").textContent = "—";
+  const { data } = await srpc("student_my_info");
+  if (!data || !data.ok) return;
+  byId("info-name").textContent = data.full_name || MY_NAME || "—";
+  byId("info-program").textContent = data.program || "—";
+  byId("info-year").value = data.year_level || "";
+  byId("info-year").disabled = !!data.year_locked;          // locked: greyed out, no message
+  byId("info-save").classList.toggle("hidden", !!data.year_locked);
+}
+
+async function saveInfoYear() {
+  const y = byId("info-year").value;
+  if (!y) { showMessage("info-message", "Pick your year level first.", "error"); return; }
+  const { data, error } = await srpc("student_set_year", { p_year: y });
+  if (error) { if (!error.expired) showMessage("info-message", "Could not save. Check your internet and try again.", "error"); return; }
+  if (data && data.ok) showMessage("info-message", "Saved.", "success"); else showMessage("info-message", "Could not save your year level.", "error");
+}
+
+async function changePassword(e) {
+  e.preventDefault();
+  const o = byId("pw-old").value, n = byId("pw-new").value, n2 = byId("pw-new2").value;
+  if (!o) return showMessage("pw-change-message", "Type your current password.", "error");
+  if (n.length < 3) return showMessage("pw-change-message", "The new password needs at least 3 characters.", "error");
+  if (n !== n2) return showMessage("pw-change-message", "The two new passwords do not match.", "error");
+  const { data, error } = await srpc("student_change_password", { p_old: o, p_new: n });
+  if (error) { if (!error.expired) showMessage("pw-change-message", "Could not change it. Check your internet and try again.", "error"); return; }
+  if (data && data.ok) { byId("info-pw-form").reset(); byId("info-pw-form").classList.add("hidden"); showMessage("info-message", "Password changed. Other devices were signed out.", "success"); return; }
+  if (data && data.code === "wrong_password") return showMessage("pw-change-message", `Current password is wrong. ${data.tries_left} ${data.tries_left === 1 ? "try" : "tries"} left.`, "error");
+  if (data && data.code === "locked") return showMessage("pw-change-message", `Too many wrong tries. Try again in ${data.minutes} minute${data.minutes === 1 ? "" : "s"}.`, "error");
+  showMessage("pw-change-message", "That password is not allowed. Use 3 to 72 characters.", "error");
+}
+
 function openHistory() { historyFilter = "All"; renderHistory(); byId("history-modal").classList.remove("hidden"); }
 function closeHistory() { byId("history-modal").classList.add("hidden"); }
 
@@ -1319,7 +1389,6 @@ document.addEventListener("DOMContentLoaded", () => {
   }));
 
   byId("name-back").addEventListener("click", backToLogin);
-  byId("sign-out").addEventListener("click", signOut);
   byId("reservation-form").addEventListener("submit", makeReservation);
   byId("cal-prev").addEventListener("click", () => {
     viewMonth--; if (viewMonth < 0) { viewMonth = 11; viewYear--; }
@@ -1336,6 +1405,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   byId("photo-viewer").addEventListener("click", closePhoto);
   document.addEventListener("keydown", e => { if (e.key === "Escape") closePhoto(); });
+  setupUserMenu();
   byId("open-history").addEventListener("click", openHistory);
   byId("close-history").addEventListener("click", closeHistory);
   byId("history-modal").addEventListener("click", e => { if (e.target === byId("history-modal")) closeHistory(); });
