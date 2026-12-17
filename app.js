@@ -1130,7 +1130,9 @@ function setupUserMenu() {
   byId("close-theme").addEventListener("click", () => byId("theme-modal").classList.add("hidden"));
   ["info-modal", "theme-modal"].forEach(id => byId(id).addEventListener("click", e => { if (e.target === byId(id)) byId(id).classList.add("hidden"); }));
   document.querySelectorAll("[data-theme-pick]").forEach(b => b.addEventListener("click", () => applyTheme(b.dataset.themePick)));
-  byId("info-save").addEventListener("click", saveInfoYear);
+  byId("info-year").addEventListener("change", saveInfoYear);
+  byId("info-program").addEventListener("change", saveInfoProgram);
+  byId("info-program").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); e.target.blur(); } });
   byId("info-pw-toggle").addEventListener("click", () => byId("info-pw-form").classList.toggle("hidden"));
   byId("info-pw-form").addEventListener("submit", changePassword);
   applyTheme(currentThemeName());
@@ -1141,22 +1143,31 @@ async function openInfo() {
   byId("info-message").textContent = ""; byId("pw-change-message").textContent = "";
   byId("info-pw-form").classList.add("hidden"); byId("info-pw-form").reset();
   byId("info-name").textContent = MY_NAME || "…"; byId("info-id").textContent = currentMember() || "";
-  byId("info-program").textContent = "—";
+  byId("info-program").value = "";
   const { data } = await srpc("student_my_info");
   if (!data || !data.ok) return;
   byId("info-name").textContent = data.full_name || MY_NAME || "—";
-  byId("info-program").textContent = data.program || "—";
+  byId("info-program").value = data.program || "";
   byId("info-year").value = data.year_level || "";
   byId("info-year").disabled = !!data.year_locked;          // locked: greyed out, no message
-  byId("info-save").classList.toggle("hidden", !!data.year_locked);
+  byId("info-program").disabled = !!data.year_locked;
+  INFO_SAVED_PROGRAM = data.program || "";
 }
 
-async function saveInfoYear() {
-  const y = byId("info-year").value;
-  if (!y) { showMessage("info-message", "Pick your year level first.", "error"); return; }
+let INFO_SAVED_PROGRAM = "";
+async function saveInfoYear() {            // saves automatically when the year is picked
+  const y = byId("info-year").value; if (!y) return;
   const { data, error } = await srpc("student_set_year", { p_year: y });
   if (error) { if (!error.expired) showMessage("info-message", "Could not save. Check your internet and try again.", "error"); return; }
   if (data && data.ok) showMessage("info-message", "Saved.", "success"); else showMessage("info-message", "Could not save your year level.", "error");
+}
+async function saveInfoProgram() {         // saves automatically when they leave the box or press Enter
+  const el = byId("info-program"), p = el.value.trim().toUpperCase();
+  if (!p || p === INFO_SAVED_PROGRAM.toUpperCase()) { if (!p) el.value = INFO_SAVED_PROGRAM; return; }
+  const { data, error } = await srpc("student_set_program", { p_program: p });
+  if (error) { if (!error.expired) showMessage("info-message", "Could not save. Check your internet and try again.", "error"); return; }
+  if (data && data.ok) { INFO_SAVED_PROGRAM = data.program; el.value = data.program; showMessage("info-message", "Saved.", "success"); }
+  else showMessage("info-message", "Could not save your program.", "error");
 }
 
 async function changePassword(e) {

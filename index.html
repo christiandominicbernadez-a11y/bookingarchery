@@ -259,11 +259,10 @@
       <div id="info-body">
         <label>Name</label><div class="info-field" id="info-name"></div>
         <label>Student ID</label><div class="info-field" id="info-id"></div>
-        <label>Program</label><div class="info-field" id="info-program"></div>
+        <label>Program</label><input id="info-program" type="text" maxlength="40" placeholder="e.g. BSCS" autocomplete="off">
         <label for="info-year">Year level</label>
         <select id="info-year"><option value="">Not set</option><option value="I">I</option><option value="II">II</option><option value="III">III</option><option value="IV">IV</option></select>
         <p id="info-message" class="form-message" role="status"></p>
-        <button class="button button-gold full-width" id="info-save" type="button">Save</button>
         <button class="button button-outline full-width" id="info-pw-toggle" type="button" style="margin-top:12px">Change password</button>
         <form id="info-pw-form" class="hidden" autocomplete="off">
           <label for="pw-old">Current password</label><input id="pw-old" type="password" autocomplete="current-password">
