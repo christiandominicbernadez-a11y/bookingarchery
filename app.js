@@ -633,7 +633,7 @@ let PENDING_ID = "";
 let NAME_ONLY = false;
 
 function hideAuthForms() {
-  ["login-form", "name-form", "pw-form"].forEach(id => byId(id).classList.add("hidden"));
+  ["login-form", "name-form", "pw-form", "renew-form", "signup-form", "pending-box", "login-alt"].forEach(id => byId(id).classList.add("hidden"));
 }
 
 // First time: make a password (and type the full name if nobody has yet).
@@ -670,6 +670,7 @@ function showPasswordStep(memberId) {
 function backToLogin() {
   hideAuthForms();
   byId("login-form").classList.remove("hidden");
+  byId("login-alt").classList.remove("hidden");
   byId("login-password").value = "";
   byId("new-password").value = "";
   byId("new-password2").value = "";
@@ -731,12 +732,13 @@ async function signIn(memberId) {
   try {
     const { data: st, error } = await sb.rpc("member_status", { p_member_id: cleaned });
     if (error) throw error;
+    if (st && st.code === "pending") { showPending("Waiting for approval", "Your request was sent. An officer will review it. You can sign in once you are approved."); return; }
     if (st && st.code === "inactive") {
-      showMessage("login-message", "Your membership is not active. Please PM the club officers to renew.", "error");
+      showMessage("login-message", "Your membership is not active. Tap Renew membership below, or PM the club officers.", "error");
       return;
     }
     if (!st || !st.ok) {
-      showMessage("login-message", "This ID is not on the CSU-AC member access list. Check the ID and try again.", "error");
+      showMessage("login-message", "This ID is not registered yet. New member? Tap Sign up below. Otherwise check the ID.", "error");
       return;
     }
     showMessage("login-message", "", "");
@@ -764,7 +766,9 @@ async function loginWithPassword(event) {
     } else if (r.code === "locked") {
       showMessage("pw-message", `Too many wrong tries. This ID is locked for ${r.minutes} more ${r.minutes === 1 ? "minute" : "minutes"}. If you forgot your password, ask an officer to reset it.`, "error");
     } else if (r.code === "inactive") {
-      showMessage("pw-message", "Your membership is not active. Please PM the club officers to renew.", "error");
+      showMessage("pw-message", "Your membership is not active. Tap Renew membership below, or PM the club officers.", "error");
+    } else if (r.code === "pending") {
+      showPending("Waiting for approval", "Your request was sent. An officer will review it. You can sign in once you are approved.");
     } else if (r.code === "no_password") {
       showNameStep(PENDING_ID, false);
     } else {
@@ -806,7 +810,7 @@ async function saveName(event) {
     } else if (r.code === "invalid_password") {
       showMessage("name-message", "Your password needs 3 to 72 characters.", "error");
     } else if (r.code === "inactive") {
-      showMessage("name-message", "Your membership is not active. Please PM the club officers to renew.", "error");
+      showMessage("name-message", "Your membership is not active. Tap Renew membership below, or PM the club officers.", "error");
     } else if (r.code === "already_set") {
       showPasswordStep(PENDING_ID);
       showMessage("pw-message", "This ID already has a password. Type it here.", "error");
@@ -820,6 +824,73 @@ async function saveName(event) {
     button.disabled = false;
   }
 }
+
+// ----- Renew membership / new member sign-up -----
+function showPending(title, text) {
+  hideAuthForms();
+  byId("pending-title").textContent = title; byId("pending-text").textContent = text;
+  byId("pending-box").classList.remove("hidden");
+}
+async function openRenew() {
+  hideAuthForms(); byId("renew-form").classList.remove("hidden");
+  showMessage("rn-message", "");
+  byId("rn-id").value = byId("member-id").value.trim(); byId("rn-pw").value = "";
+  byId("rn-note").textContent = "";
+  if (!sb) return;
+  try {
+    const { data } = await sb.rpc("renewal_status");
+    if (data && data.open) byId("rn-note").textContent = `Renewal is open until ${data.end}. You will be approved right away.`;
+    else byId("rn-note").textContent = "Renewal is not open right now. Your request will be sent to an officer for approval.";
+  } catch (e) { /* the note is optional */ }
+}
+function openSignup() {
+  hideAuthForms(); byId("signup-form").classList.remove("hidden");
+  showMessage("su-message", ""); byId("su-id").value = byId("member-id").value.trim();
+}
+async function submitRenew(e) {
+  e.preventDefault();
+  const btn = byId("renew-form").querySelector("button[type=submit]"); btn.disabled = true;
+  try {
+    const { data: r, error } = await sb.rpc("student_request_renewal", { p_member_id: byId("rn-id").value, p_password: byId("rn-pw").value, p_program: byId("rn-program").value, p_year: byId("rn-year").value });
+    if (error) throw error;
+    if (r.ok && r.status === "approved") { showPending("You are renewed", "Your membership is active again. You can sign in now."); }
+    else if (r.ok) showPending("Waiting for approval", "Renewal sent. An officer will approve it. You can sign in once you are approved.");
+    else if (r.code === "wrong_password") showMessage("rn-message", `Wrong password. ${r.tries_left} ${r.tries_left === 1 ? "try" : "tries"} left.`, "error");
+    else if (r.code === "locked") showMessage("rn-message", `Too many wrong tries. Try again in ${r.minutes} ${r.minutes === 1 ? "minute" : "minutes"}.`, "error");
+    else if (r.code === "no_password") showMessage("rn-message", "This ID has no account yet. Go back and sign in to create one.", "error");
+    else if (r.code === "already_active") showMessage("rn-message", "Your membership is already active. Just sign in.", "error");
+    else if (r.code === "not_member") showMessage("rn-message", "This ID is not registered. New member? Go back and tap Sign up.", "error");
+    else showMessage("rn-message", "Please fill in your program and year level.", "error");
+  } catch (err) { console.error(err); showMessage("rn-message", OFFLINE_TEXT, "error"); }
+  finally { btn.disabled = false; }
+}
+async function submitSignup(e) {
+  e.preventDefault();
+  const p1 = byId("su-pw").value, p2 = byId("su-pw2").value;
+  if (p1.length < 3) { showMessage("su-message", "Your password needs at least 3 characters.", "error"); return; }
+  if (p1 !== p2) { showMessage("su-message", "The two passwords do not match.", "error"); return; }
+  const btn = byId("signup-form").querySelector("button[type=submit]"); btn.disabled = true;
+  try {
+    const { data: r, error } = await sb.rpc("student_request_signup", { p_member_id: byId("su-id").value, p_name: byId("su-name").value, p_program: byId("su-program").value, p_year: byId("su-year").value, p_password: p1 });
+    if (error) throw error;
+    if (r.ok) showPending("Waiting for approval", "Sign-up sent. An officer will check your ID and approve you. You can sign in once you are approved.");
+    else if (r.code === "pending") showPending("Waiting for approval", "This ID already sent a request. Please wait for an officer.");
+    else if (r.code === "exists") showMessage("su-message", "This ID is already registered. Go back and sign in, or tap Renew membership.", "error");
+    else if (r.code === "invalid_id") showMessage("su-message", "Type your ID like 261-00000.", "error");
+    else if (r.code === "invalid_name") showMessage("su-message", "Type your full name: first and last name, letters only.", "error");
+    else if (r.code === "busy") showMessage("su-message", "Too many requests are waiting. Please ask an officer.", "error");
+    else showMessage("su-message", "Please fill in every box, including program and year level.", "error");
+  } catch (err) { console.error(err); showMessage("su-message", OFFLINE_TEXT, "error"); }
+  finally { btn.disabled = false; }
+}
+function setupRenewSignup() {
+  byId("open-renew").addEventListener("click", openRenew);
+  byId("open-signup").addEventListener("click", openSignup);
+  ["rn-back", "su-back", "pending-back"].forEach(id => byId(id).addEventListener("click", backToLogin));
+  byId("renew-form").addEventListener("submit", submitRenew);
+  byId("signup-form").addEventListener("submit", submitSignup);
+}
+setupRenewSignup();
 
 function signOut() {
   const id = currentMember(), token = currentToken();

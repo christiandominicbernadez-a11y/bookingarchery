@@ -135,3 +135,10 @@ MENU, YOUR INFO AND THEMES
 - Students: the three-line button (top right) holds Your Info, Booking History, Theme and Sign out.
 - Your Info: shows name, ID, program; edit year level (unless locked); change password. Passwords are stored hashed, so they cannot be shown. Needs 17-your-info.sql run in Supabase.
 - Theme: Green, Red, Purple or Light, saved on that device. Officers have a Theme box in the top bar.
+
+RENEWAL AND NEW MEMBER SIGN-UP (needs 18-renewal-signup.sql)
+- Sign-in page has "Renew membership" and "New member? Sign up".
+- Renew: ID + current password + program + year. Inside the renewal period (set in Officer > Members > Renewal period) they are approved at once; after it, an officer approves.
+- New member: any ID, name, program, year, password. Stays "waiting for approval" until an officer approves (Officer > Members > Waiting for approval). Reject removes a new sign-up.
+- When the renewal period ends, members who did not renew become inactive automatically (checked whenever someone opens the site, plus daily if pg_cron is available). Inactive members renew from the sign-in page (needs approval) or PM an officer.
+- Only active members can book and appear in Print members list.

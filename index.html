@@ -93,6 +93,56 @@
         <p id="pw-message" class="form-message" role="status"></p>
       </form>
 
+      <form id="renew-form" class="hidden" autocomplete="off">
+        <p class="name-hello"><strong>Renew your membership.</strong> Your name stays as saved.</p>
+        <label for="rn-id">Student ID</label>
+        <div class="input-wrap"><span class="input-icon" aria-hidden="true">♙</span><input id="rn-id" type="text" placeholder="e.g. 261-00000" maxlength="9" required></div>
+        <label for="rn-pw">Your password</label>
+        <div class="input-wrap"><span class="input-icon" aria-hidden="true">✦</span><input id="rn-pw" data-pw type="password" placeholder="Your current password" maxlength="72" required></div>
+        <label for="rn-program">Program</label>
+        <div class="input-wrap"><span class="input-icon" aria-hidden="true">◇</span><input id="rn-program" type="text" placeholder="e.g. BSCS" maxlength="40" required></div>
+        <label for="rn-year">Year level</label>
+        <div class="input-wrap"><select id="rn-year" class="plain-select" required><option value="">Select…</option><option value="I">I</option><option value="II">II</option><option value="III">III</option><option value="IV">IV</option></select></div>
+        <p id="rn-note" class="pw-help"></p>
+        <button class="button button-gold full-width" type="submit">Send renewal <span>→</span></button>
+        <button class="name-back" id="rn-back" type="button">← Back</button>
+        <p id="rn-message" class="form-message" role="status"></p>
+      </form>
+
+      <form id="signup-form" class="hidden" autocomplete="off">
+        <p class="name-hello"><strong>New member sign-up.</strong> An officer will check and approve your request.</p>
+        <label for="su-id">Student ID</label>
+        <div class="input-wrap"><span class="input-icon" aria-hidden="true">♙</span><input id="su-id" type="text" placeholder="e.g. 261-00000" maxlength="9" required></div>
+        <label for="su-name">Full name</label>
+        <div class="input-wrap"><span class="input-icon" aria-hidden="true">♙</span><input id="su-name" type="text" placeholder="e.g. Juan Dela Cruz" maxlength="80" required></div>
+        <label for="su-program">Program</label>
+        <div class="input-wrap"><span class="input-icon" aria-hidden="true">◇</span><input id="su-program" type="text" placeholder="e.g. BSCS" maxlength="40" required></div>
+        <label for="su-year">Year level</label>
+        <div class="input-wrap"><select id="su-year" class="plain-select" required><option value="">Select…</option><option value="I">I</option><option value="II">II</option><option value="III">III</option><option value="IV">IV</option></select></div>
+        <label for="su-pw">Make a password</label>
+        <div class="input-wrap"><span class="input-icon" aria-hidden="true">✦</span><input id="su-pw" data-pw type="password" placeholder="At least 3 characters" maxlength="72" required></div>
+        <label for="su-pw2">Type it again</label>
+        <div class="input-wrap"><span class="input-icon" aria-hidden="true">✦</span><input id="su-pw2" data-pw type="password" placeholder="Same password" maxlength="72" required></div>
+        <label class="show-pw-row"><input type="checkbox" class="show-pw"> Show password</label>
+        <p class="name-warning"><strong>Check your ID and spelling.</strong> Only an officer can change them later.</p>
+        <button class="button button-gold full-width" type="submit">Send sign-up <span>→</span></button>
+        <button class="name-back" id="su-back" type="button">← Back</button>
+        <p id="su-message" class="form-message" role="status"></p>
+      </form>
+
+      <div id="pending-box" class="hidden pending-box">
+        <div class="pending-icon" aria-hidden="true">⏳</div>
+        <h2 id="pending-title">Waiting for approval</h2>
+        <p id="pending-text">Your request was sent. An officer will review it. You can sign in once you are approved.</p>
+        <button class="button button-outline full-width" id="pending-back" type="button">← Back to sign in</button>
+      </div>
+
+      <div class="login-alt" id="login-alt">
+        <button class="button button-outline full-width" id="open-renew" type="button">Renew membership</button>
+        <button class="button button-outline full-width" id="open-signup" type="button">New member? Sign up</button>
+        <p class="pw-help">Sign up for CSU-AC first before you can access the app.</p>
+      </div>
+
       <div class="notice">
         <span class="notice-icon">ⓘ</span>
         <p><strong>Bring your physical ID.</strong> It will be checked at the Archery Club equipment room when you pick up your bow.</p>

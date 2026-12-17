@@ -742,3 +742,10 @@ button:active:not(:disabled) { transform: scale(.93); }
 .theme-sw .tc { display: block; height: 56px; border-radius: 9px; margin-bottom: 8px; position: relative; border: 1px solid rgba(128,128,128,.25); }
 .theme-sw .tc::after { content: ''; position: absolute; left: 10px; right: 10px; bottom: 9px; height: 11px; border-radius: 6px; background: var(--a); }
 .year-select { color: var(--faint); }
+
+.login-alt { margin-top: 18px; display: grid; gap: 10px; }
+.pending-box { text-align: center; padding: 10px 0; }
+.pending-icon { font-size: 44px; margin: 6px 0; }
+.pending-box h2 { margin: 6px 0; }
+.pending-box p { color: var(--muted); line-height: 1.6; margin: 0 0 16px; }
+.plain-select { width: 100%; padding: 12px; border-radius: 10px; border: 1px solid rgba(var(--neon-rgb), .3); background: var(--field); color: var(--hi); font: inherit; }

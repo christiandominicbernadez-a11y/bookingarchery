@@ -130,6 +130,15 @@
         <div class="table-scroll"><table class="members-table cancels-table"><thead><tr><th>CANCELLED AT</th><th>CANCELLED BY</th><th>STUDENT</th><th>BOW</th><th>ORIGINAL DATE &amp; TIME</th><th>REASON</th><th>CREDIT RESTORED</th></tr></thead><tbody id="cancel-rows"></tbody></table></div>
         <p id="cancels-empty" class="members-note hidden">No cancellations yet.</p></section>
       <section class="secondary-panel hidden" id="members-panel"><div class="panel-heading"><div><span class="panel-icon">♙</span><h2>Members</h2></div><span id="members-result">Authorized members</span></div><p class="members-note">Each student can book <strong>2 times per week</strong> (Monday to Sunday). Below you can see how many times each student has booked. If a student missed a booking for a valid reason, press <strong>Reset weekly limit</strong> so their earlier bookings stop counting.</p>
+        <div class="renewal-box" id="renewal-box">
+          <h3>Renewal period</h3>
+          <p class="members-note" id="renewal-note">Inside these dates, a student who presses Renew is approved at once. After the end date, members who did not renew become inactive automatically, and any later renewal needs your approval.</p>
+          <div class="members-tools"><label class="sign-opt">Starts <input type="date" id="renew-start"></label><label class="sign-opt">Ends <input type="date" id="renew-end"></label><button type="button" class="row-action" id="renew-save">Save dates</button></div>
+          <h3>Waiting for approval <span id="req-count" class="mchip on"></span></h3>
+          <p class="members-note" id="req-help">New sign-ups and late renewals. Check the ID and the papers first. Reject removes a new sign-up.</p>
+          <div class="table-scroll"><table class="members-table"><thead><tr><th>MEMBER ID</th><th>NAME</th><th>TYPE</th><th>PROGRAM</th><th>YEAR</th><th>SENT</th><th>ACTION</th></tr></thead><tbody id="req-rows"></tbody></table></div>
+          <p id="req-empty" class="members-note">No one is waiting.</p>
+        </div>
         <div class="members-tools"><input id="member-search" type="search" placeholder="Search a student ID or name" autocomplete="off"><button type="button" class="row-action" id="renew-open">Semester renewal</button><button type="button" class="row-action" id="print-members">Print members list</button><button type="button" class="row-action" id="print-members-xlsx">Excel</button><label class="sign-opt"><input type="checkbox" id="print-sign"> Signature column</label></div>
         <div class="members-tools" id="year-tools"><label class="sign-opt"><input type="checkbox" id="year-lock-all"> Lock year editing for everyone</label></div>
         <div class="members-tools member-chips" id="member-chips"></div>

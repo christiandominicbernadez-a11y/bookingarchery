@@ -62,7 +62,7 @@ async function fetchAllReservations() {
 let MERCH = [], MERCH_MISSING = false;
 let MAINT = [], EQUIP_MISSING = false;
 let ANN = [], ANN_MISSING = false;
-let YEAR_MISSING = false, YEAR_LOCK_ALL = false;
+let YEAR_MISSING = false, YEAR_LOCK_ALL = false, REQUESTS = [], RENEW = { start: '', end: '' }, RENEW_MISSING = false;
 
 async function loadAll() {
   const [res, bows, members, od, log, wl, mer, mnt, ann] = await Promise.all([
@@ -92,6 +92,12 @@ async function loadAll() {
   }
   MEMBERS = members.data || [];
   try { const st = await sb.from('app_settings').select('value').eq('key', 'year_locked_all').maybeSingle(); YEAR_LOCK_ALL = !!(st.data && st.data.value === 'true'); } catch (e) { YEAR_LOCK_ALL = false; }
+  MEMBERS = MEMBERS.filter(m => !(m.active === false && m.inactive_reason === 'Waiting for approval'));   // new sign-ups are shown in the approval list instead
+  try {
+    const rs = await sb.from('app_settings').select('key, value').in('key', ['renew_start', 'renew_end']);
+    RENEW = { start: '', end: '' }; (rs.data || []).forEach(r => { RENEW[r.key.replace('renew_', '')] = r.value; });
+    const rq = await sb.rpc('officer_list_requests'); RENEW_MISSING = !!rq.error; REQUESTS = rq.error ? [] : (rq.data || []);
+  } catch (e) { RENEW_MISSING = true; REQUESTS = []; }
   MEMBER_TOTAL = MEMBERS.length;
   MAINT = mnt.error ? [] : (mnt.data || []);   // optional until 12-equipment-management.sql is run
   EQUIP_MISSING = !!mnt.error;
@@ -615,6 +621,9 @@ const ACTION_TEXT = {
   edit_bow: d => `Edited equipment: ${d.name} (${d.type})`,
   remove_bow: d => `Removed equipment: ${d.name} (${d.type})`,
   edit_year: d => `Set the year of ${d.member_id}: ${d.old || 'none'} to ${d.new || 'none'}`,
+  renewal_dates: d => `Set the renewal period: ${d.start} to ${d.end}`,
+  request_approve: d => `Approved the ${d.kind === 'new' ? 'new sign-up' : 'renewal'} of ${d.member_id}`,
+  request_reject: d => `Rejected the ${d.kind === 'new' ? 'new sign-up' : 'renewal'} of ${d.member_id}`,
   edit_program: d => `Set the program of ${d.member_id} to ${d.new || 'none'}`,
   year_lock: d => `${d.locked ? 'Locked' : 'Unlocked'} the year of ${d.member_id}`,
   year_lock_all: d => d.locked ? 'Locked year editing for everyone' : 'Unlocked year editing for everyone',
@@ -627,7 +636,7 @@ const ACTION_TEXT = {
   borrow_undo_pickup: d => `Undid a pickup: ${who(d.member_id)} · ${d.bow} · ${d.date}`,
   borrow_undo_return: d => `Undid a return: ${who(d.member_id)} · ${d.bow} · ${d.date}`
 };
-const ACTION_LABEL = { edit_year: 'Changed year', edit_program: 'Changed program', year_lock: 'Year lock', year_lock_all: 'Year lock (everyone)', member_deactivate: 'Made inactive', member_reactivate: 'Reactivated member', semester_renewal: 'Semester renewal', cancel_reservation: 'Cancelled booking', reset_weekly_limit: 'Reset weekly limit', edit_name: 'Changed name', reset_password: 'Reset password', open_date: 'Opened date', close_date: 'Closed date', bow_record: 'Maintenance record', ann_add: 'Posted announcement', ann_edit: 'Edited announcement', ann_remove: 'Deleted announcement', merch_add: 'Added merch', merch_edit: 'Edited merch', merch_remove: 'Removed merch', add_bow: 'Added equipment', edit_bow: 'Edited equipment', remove_bow: 'Removed equipment', delete_reservations: 'Deleted data', borrow_pickup: 'Picked up', borrow_return: 'Returned', borrow_undo_pickup: 'Undid pickup', borrow_undo_return: 'Undid return' };
+const ACTION_LABEL = { renewal_dates: 'Renewal period', request_approve: 'Approved request', request_reject: 'Rejected request', edit_year: 'Changed year', edit_program: 'Changed program', year_lock: 'Year lock', year_lock_all: 'Year lock (everyone)', member_deactivate: 'Made inactive', member_reactivate: 'Reactivated member', semester_renewal: 'Semester renewal', cancel_reservation: 'Cancelled booking', reset_weekly_limit: 'Reset weekly limit', edit_name: 'Changed name', reset_password: 'Reset password', open_date: 'Opened date', close_date: 'Closed date', bow_record: 'Maintenance record', ann_add: 'Posted announcement', ann_edit: 'Edited announcement', ann_remove: 'Deleted announcement', merch_add: 'Added merch', merch_edit: 'Edited merch', merch_remove: 'Removed merch', add_bow: 'Added equipment', edit_bow: 'Edited equipment', remove_bow: 'Removed equipment', delete_reservations: 'Deleted data', borrow_pickup: 'Picked up', borrow_return: 'Returned', borrow_undo_pickup: 'Undid pickup', borrow_undo_return: 'Undid return' };
 function who(id) { const n = nameOf(id); return n ? `${n} (${id})` : id; }
 
 // Opening or closing many dates at once becomes one line.
@@ -830,6 +839,7 @@ async function resetWeeklyLimit(memberId) {
 let MEMBER_FILTER = 'signed';
 function renderMembers() {
   const body = $('member-rows'); if (!body) return;
+  renderRequests();
   const q = $('member-search').value.trim().toLowerCase();
   const thisWeek = weekStartOf(today()), nextWeek = addDays(thisWeek, 7);
   const bookedBy = new Map();
@@ -1307,3 +1317,39 @@ $('announce-form').addEventListener('submit', async event => {
     try { localStorage.setItem('csuac-theme', v); } catch (e) { /* not remembered */ }
   });
 })();
+
+
+// ----- Renewal period and approval list -----
+function renderRequests() {
+  const box = $('renewal-box'); if (!box) return;
+  box.classList.toggle('hidden', RENEW_MISSING);
+  if (RENEW_MISSING) return;
+  $('renew-start').value = RENEW.start || ''; $('renew-end').value = RENEW.end || '';
+  $('req-count').textContent = `${REQUESTS.length} waiting`;
+  const body = $('req-rows'); body.replaceChildren();
+  $('req-empty').classList.toggle('hidden', REQUESTS.length > 0);
+  REQUESTS.forEach(r => {
+    const tr = document.createElement('tr');
+    const cell = t => { const td = document.createElement('td'); td.textContent = t; tr.appendChild(td); return td; };
+    cell(r.member_id); cell(r.name || '—'); cell(r.kind === 'new' ? 'New member' : 'Renewal'); cell(r.program || '—'); cell(r.year || '—');
+    cell(r.at ? new Date(r.at).toLocaleString('en-PH', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '');
+    const act = document.createElement('td'); act.className = 'row-actions';
+    const mk = (label, fn) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'row-action'; b.textContent = label; b.addEventListener('click', fn); act.appendChild(b); };
+    mk('Approve', () => decideRequest(r, true));
+    mk('Reject', () => { if (confirm(`Reject ${r.member_id}${r.kind === 'new' ? '? Their sign-up will be removed.' : '?'}`)) decideRequest(r, false); });
+    tr.appendChild(act); body.appendChild(tr);
+  });
+}
+async function decideRequest(r, approve) {
+  const { data, error } = await sb.rpc('officer_decide_request', { p_member_id: r.member_id, p_approve: approve });
+  if (error || !data || !data.ok) { toast('Could not save. Try again.'); return; }
+  toast(approve ? `${r.member_id} approved.` : `${r.member_id} rejected.`);
+  await reloadAndRender();
+}
+$('renew-save').addEventListener('click', async () => {
+  const s = $('renew-start').value, e = $('renew-end').value;
+  if (!s || !e || e < s) { toast('Pick a start date and an end date that is not before it.'); return; }
+  const { data, error } = await sb.rpc('officer_set_renewal', { p_start: s, p_end: e });
+  if (error || !data || !data.ok) { toast('Could not save the dates.'); return; }
+  toast('Renewal period saved.'); await reloadAndRender();
+});
