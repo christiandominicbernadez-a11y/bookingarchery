@@ -349,12 +349,12 @@ input, select { font-size: 16px; }
   --ink: #f4eefb; --muted: #9d93ab; --available: #a855f7;
 }
 :root[data-theme="light"] {
-  --neon: #0f9d6a; --neon-soft: #17b57f; --neon-deep: #0b7a52;
-  --neon-rgb: 15, 157, 106; --neon-rgb2: 15, 157, 106; --neon-soft-rgb: 23, 181, 127;
-  --on-neon: #ffffff; --surf-rgb: 255, 255, 255; --bg: #f3f6f4; --panel: rgba(255, 255, 255, .92); --panel-solid: #ffffff; --white: #ffffff; --paper: #f3f6f4;
-  --glow: 0 6px 18px rgba(15, 40, 30, .10);
-  --hi: #12261c; --hi-2: #3d5a4b; --soft: #3f594b; --faint: #6b8074; --field: #ffffff;
-  --ink: #17291f; --muted: #5d7266; --line: rgba(15, 80, 55, .16); --available: #0f9d6a; --reserved: #c9771a;
+  --neon: #7c3aed; --neon-soft: #9461f2; --neon-deep: #5b21b6;
+  --neon-rgb: 124, 58, 237; --neon-rgb2: 124, 58, 237; --neon-soft-rgb: 148, 97, 242;
+  --on-neon: #ffffff; --surf-rgb: 255, 255, 255; --bg: #f6f3fb; --panel: rgba(255, 255, 255, .92); --panel-solid: #ffffff; --white: #ffffff; --paper: #f6f3fb;
+  --glow: 0 6px 18px rgba(40, 20, 80, .10);
+  --hi: #1e1433; --hi-2: #4a3a6a; --soft: #4b3d68; --faint: #766a91; --field: #ffffff;
+  --ink: #221a35; --muted: #6a5f82; --line: rgba(91, 33, 182, .16); --available: #7c3aed; --reserved: #c9771a;
 }
 html { background: var(--bg); }
 body { background: transparent; color: var(--ink); }
@@ -719,9 +719,9 @@ button:active:not(:disabled) { transform: scale(.93); }
 .year-select.has-year { color: var(--hi); font-weight: 700; }
 
 /* light theme touch-ups */
-:root[data-theme="light"] body::before { background: radial-gradient(55% 38% at 0% 0%, rgba(15, 157, 106, .12), transparent 70%), radial-gradient(50% 40% at 100% 100%, rgba(15, 157, 106, .08), transparent 70%), var(--bg); }
+:root[data-theme="light"] body::before { background: radial-gradient(55% 38% at 0% 0%, rgba(124, 58, 237, .12), transparent 70%), radial-gradient(50% 40% at 100% 100%, rgba(124, 58, 237, .08), transparent 70%), var(--bg); }
 :root[data-theme="light"] .cal-day { color: var(--ink); }
-:root[data-theme="light"] .cal-day.full, :root[data-theme="light"] .cal-legend .lg-gray { color: #9aa9a0; }
+:root[data-theme="light"] .cal-day.full, :root[data-theme="light"] .cal-legend .lg-gray { color: #a79fb8; }
 
 /* Three-line menu, Your Info and Theme */
 .menu-btn { flex: 0 0 auto; width: 44px; height: 44px; border: 1px solid var(--line); border-radius: 12px; background: transparent; display: flex; flex-direction: column; justify-content: center; gap: 5px; padding: 0 11px; position: relative; z-index: 3; }
