@@ -667,12 +667,9 @@ input[type="date"] { color-scheme: dark; }
 }
 
 /* ---- loading screen ---- */
-.splash{position:fixed;inset:0;z-index:9999;background:#061a0f;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;transition:opacity .35s ease}
+.splash{position:fixed;inset:0;z-index:9999;background:#050308 url("splash.jpg") center/cover no-repeat;transition:opacity .35s ease}
 .splash.is-done{opacity:0;pointer-events:none}
-.splash-logo{width:96px;height:auto;animation:splash-pulse 1.6s ease-in-out infinite}
-.splash-title{position:absolute;bottom:9vh;margin:0;color:#fff;font-size:20px;letter-spacing:.02em;text-align:center;padding:0 24px}
-@keyframes splash-pulse{0%,100%{transform:scale(1);opacity:.9}50%{transform:scale(1.06);opacity:1}}
-@media (prefers-reduced-motion:reduce){.splash-logo{animation:none}}
+@media (min-aspect-ratio:1/1){.splash{background-size:contain}}
 
 /* Bow photos fill the whole card picture (the photos are square, so nothing is cropped or boxed in) */
 .equipment-card .bow-art { height: auto; aspect-ratio: 1 / 1; }
