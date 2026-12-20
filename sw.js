@@ -1,8 +1,8 @@
 // Service worker: shows phone notifications when a waiting-list slot opens, even if the site is closed.
 // Cache of the site files, so the app opens even with a weak connection.
 // Network first: when online you always get the newest version; the cache is only a fallback.
-const CACHE = "csuac-shell-v4";
-const SHELL = ["index.html", "style.css", "app.js", "config.js", "manifest.webmanifest", "icon-192.png", "CSU_-_AC_Emblem.png", "splash-bg.jpg"];
+const CACHE = "csuac-shell-v5";
+const SHELL = ["index.html", "style.css", "app.js", "config.js", "manifest.webmanifest", "icon-192.png", "CSU_-_AC_Emblem.png", "splash-bg.jpg", "splash-bg-wide.jpg"];
 
 self.addEventListener("install", event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(SHELL)).catch(() => {}).then(() => self.skipWaiting()));
