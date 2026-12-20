@@ -740,7 +740,8 @@ async function signIn(memberId) {
     if (error) throw error;
     if (st && st.code === "pending") { showPending("Waiting for approval", "Your request was sent. An officer will review it. You can sign in once you are approved."); return; }
     if (st && st.code === "inactive") {
-      showMessage("login-message", "Your membership is not active. Tap Renew membership below, or PM the club officers.", "error");
+      if (st.has_password) { openRenew(true); return; }   // old member who did not renew: go straight to the renewal form
+      showMessage("login-message", "Your membership is not active. Please PM the club officers.", "error");
       return;
     }
     if (!st || !st.ok) {
@@ -772,7 +773,7 @@ async function loginWithPassword(event) {
     } else if (r.code === "locked") {
       showMessage("pw-message", `Too many wrong tries. This ID is locked for ${r.minutes} more ${r.minutes === 1 ? "minute" : "minutes"}. If you forgot your password, ask an officer to reset it.`, "error");
     } else if (r.code === "inactive") {
-      showMessage("pw-message", "Your membership is not active. Tap Renew membership below, or PM the club officers.", "error");
+      showMessage("pw-message", "Your membership is not active. Please PM the club officers.", "error");
     } else if (r.code === "pending") {
       showPending("Waiting for approval", "Your request was sent. An officer will review it. You can sign in once you are approved.");
     } else if (r.code === "no_password") {
@@ -816,7 +817,7 @@ async function saveName(event) {
     } else if (r.code === "invalid_password") {
       showMessage("name-message", "Your password needs 3 to 72 characters.", "error");
     } else if (r.code === "inactive") {
-      showMessage("name-message", "Your membership is not active. Tap Renew membership below, or PM the club officers.", "error");
+      showMessage("name-message", "Your membership is not active. Please PM the club officers.", "error");
     } else if (r.code === "already_set") {
       showPasswordStep(PENDING_ID);
       showMessage("pw-message", "This ID already has a password. Type it here.", "error");
@@ -837,7 +838,8 @@ function showPending(title, text) {
   byId("pending-title").textContent = title; byId("pending-text").textContent = text;
   byId("pending-box").classList.remove("hidden");
 }
-async function openRenew() {
+async function openRenew(fromInactive) {
+  if (fromInactive !== true) fromInactive = false;
   hideAuthForms(); byId("renew-form").classList.remove("hidden");
   showMessage("rn-message", "");
   byId("rn-id").value = byId("member-id").value.trim(); byId("rn-pw").value = "";
@@ -846,6 +848,7 @@ async function openRenew() {
   try {
     const { data } = await sb.rpc("renewal_status");
     if (data && data.open) byId("rn-note").textContent = `Renewal is open until ${data.end}. You will be approved right away.`;
+    else if (fromInactive) byId("rn-note").textContent = "Your renewal is late. Type your password, program and year level. An officer will approve it before you can book.";
     else byId("rn-note").textContent = "Renewal is not open right now. Your request will be sent to an officer for approval.";
   } catch (e) { /* the note is optional */ }
 }
@@ -904,10 +907,7 @@ async function refreshRenewButton() {
   if (!sb) return;
   try {
     const { data } = await sb.rpc("renewal_status");
-    const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Manila" });
-    const over = !!(data && !data.open && data.end && today > data.end);
-    byId("open-renew").textContent = over ? "Late renewal (needs approval)" : "Renew membership";
-    byId("open-renew").classList.toggle("hidden", !(data && (data.open || over)));
+    byId("open-renew").classList.toggle("hidden", !(data && data.open));
   } catch (e) { /* stays hidden if we cannot tell */ }
 }
 setupRenewSignup();
