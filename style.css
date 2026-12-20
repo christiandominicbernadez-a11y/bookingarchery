@@ -55,7 +55,7 @@ input:focus, select:focus { border-color: var(--green); box-shadow: 0 0 0 2px #1
 .login-card form { margin-top: 0; }
 .input-wrap { position: relative; }
 .input-wrap input { padding-left: 46px; }
-.input-icon { position: absolute; left: 17px; top: 13px; color: #72917e; font-size: 23px; }
+.input-icon { position: absolute; left: 17px; top: 15px; color: #72917e; font-size: 18px; line-height: 1; }
 .login-card form .button { margin-top: 15px; }
 .notice { display: flex; align-items: flex-start; gap: 12px; margin-top: 26px; padding: 15px 16px; background: #f0f3ed; color: #758278; font-size: 12px; line-height: 1.6; }
 .notice p { margin: 0; }
