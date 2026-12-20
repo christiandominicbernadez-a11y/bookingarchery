@@ -895,6 +895,20 @@ function setupRenewSignup() {
   ["rn-back", "su-back", "pending-back"].forEach(id => byId(id).addEventListener("click", backToLogin));
   byId("renew-form").addEventListener("submit", submitRenew);
   byId("signup-form").addEventListener("submit", submitSignup);
+  // "Renew membership" is shown only on the renewal dates the officers set
+  byId("open-renew").classList.add("hidden");
+  refreshRenewButton();
+  setInterval(refreshRenewButton, 60000);
+}
+async function refreshRenewButton() {
+  if (!sb) return;
+  try {
+    const { data } = await sb.rpc("renewal_status");
+    const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Manila" });
+    const over = !!(data && !data.open && data.end && today > data.end);
+    byId("open-renew").textContent = over ? "Late renewal (needs approval)" : "Renew membership";
+    byId("open-renew").classList.toggle("hidden", !(data && (data.open || over)));
+  } catch (e) { /* stays hidden if we cannot tell */ }
 }
 setupRenewSignup();
 
