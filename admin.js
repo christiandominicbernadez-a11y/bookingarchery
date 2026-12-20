@@ -1353,3 +1353,42 @@ $('renew-save').addEventListener('click', async () => {
   if (error || !data || !data.ok) { toast('Could not save the dates.'); return; }
   toast('Renewal period saved.'); await reloadAndRender();
 });
+
+
+// ----- Phone: three-line menu holds the pages and the settings -----
+(function () {
+  const burger = document.getElementById('a-burger'); if (!burger) return;
+  const menu = document.createElement('div'); menu.id = 'a-menu'; menu.className = 'a-menu hidden';
+  let html = '<h6>PAGES</h6>';
+  document.querySelectorAll('.side-link').forEach(b => {
+    const ic = b.querySelector('span'); const label = b.textContent.replace(ic ? ic.textContent : '', '').trim();
+    html += `<button type="button" data-go="${b.dataset.view}"><span class="am-ic">${ic ? ic.textContent : ''}</span>${label}</button>`;
+  });
+  html += '<hr><h6>SETTINGS</h6><div class="am-themes">' + [['green', 'Green'], ['red', 'Red'], ['purple', 'Purple'], ['light', 'Light']].map(t => `<button type="button" data-theme="${t[0]}">${t[1]}</button>`).join('') + '</div>' +
+    '<button type="button" data-act="enable-alerts"><span class="am-ic">🔔</span>Alerts</button>' +
+    '<button type="button" data-act="refresh"><span class="am-ic">↻</span>Refresh</button>' +
+    '<button type="button" class="am-danger" data-act="reset-data"><span class="am-ic">⚠</span>Reset Data</button>' +
+    '<hr><button type="button" class="am-danger" data-act="exit"><span class="am-ic">⇥</span>Lock &amp; exit</button><div class="am-status" id="am-status"></div>';
+  menu.innerHTML = html; document.body.appendChild(menu);
+  const close = () => { menu.classList.add('hidden'); burger.setAttribute('aria-expanded', 'false'); };
+  const open = () => {
+    const act = document.querySelector('.side-link.active'); const cur = act ? act.dataset.view : '';
+    menu.querySelectorAll('[data-go]').forEach(b => b.classList.toggle('on', b.dataset.go === cur));
+    const t = document.documentElement.getAttribute('data-theme') || 'green';
+    menu.querySelectorAll('[data-theme]').forEach(b => b.classList.toggle('on', b.dataset.theme === t));
+    const st = document.getElementById('live-status'); document.getElementById('am-status').textContent = st ? st.textContent : '';
+    menu.classList.remove('hidden'); burger.setAttribute('aria-expanded', 'true');
+  };
+  burger.addEventListener('click', e => { e.stopPropagation(); menu.classList.contains('hidden') ? open() : close(); });
+  menu.addEventListener('click', e => {
+    e.stopPropagation();
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.go) { show(b.dataset.go); close(); window.scrollTo(0, 0); }
+    else if (b.dataset.theme) {
+      const sel = document.getElementById('admin-theme'); if (sel) { sel.value = b.dataset.theme; sel.dispatchEvent(new Event('change')); }
+      menu.querySelectorAll('[data-theme]').forEach(x => x.classList.toggle('on', x === b));
+    } else if (b.dataset.act) { close(); document.getElementById(b.dataset.act).click(); }
+  });
+  document.addEventListener('click', close);
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+})();
