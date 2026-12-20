@@ -667,9 +667,25 @@ input[type="date"] { color-scheme: dark; }
 }
 
 /* ---- loading screen ---- */
-.splash{position:fixed;inset:0;z-index:9999;background:#050308 url("splash.jpg") center/cover no-repeat;transition:opacity .35s ease}
+.splash{position:fixed;inset:0;z-index:9999;overflow:hidden;background:#050308;transition:opacity .4s ease}
+.splash::before{content:"";position:absolute;inset:-6%;background:url("splash-bg.jpg") center/cover no-repeat;filter:blur(28px) brightness(.75)}
 .splash.is-done{opacity:0;pointer-events:none}
-@media (min-aspect-ratio:1/1){.splash{background-size:contain}}
+/* the picture keeps its shape: it fills a phone screen, and sits centred (with soft sides) on a wide screen */
+.splash-stage{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:max(100vw,calc(100vh*.4497));width:max(100vw,calc(100dvh*.4497));aspect-ratio:841/1870;background:url("splash-bg.jpg") center/100% 100% no-repeat;container-type:inline-size}
+@media (min-aspect-ratio:1/1){.splash-stage{width:calc(125vh*.4497);width:calc(125dvh*.4497);-webkit-mask-image:linear-gradient(90deg,transparent,#000 22%,#000 78%,transparent);mask-image:linear-gradient(90deg,transparent,#000 22%,#000 78%,transparent)}}
+.splash-logo{position:absolute;left:50%;top:47.3%;width:29.5cqw;height:auto;transform:translate(-50%,-50%);filter:drop-shadow(0 0 1.2cqw rgba(60,255,90,.55)) drop-shadow(0 0 5cqw rgba(30,200,70,.45));animation:splash-pulse 1.8s ease-in-out infinite}
+.splash-title{position:absolute;left:0;right:0;top:61.1%;margin:0;transform:translateY(-50%);text-align:center;color:#e6e6ec;font-weight:300;font-size:4.3cqw;letter-spacing:.02em}
+.splash-bar{position:absolute;left:20.6%;width:58.8%;top:66.1%;height:3.1cqw;transform:translateY(-50%);border-radius:99px;border:.35cqw solid rgba(255,255,255,.14);background:rgba(0,0,0,.45);overflow:hidden;box-sizing:border-box}
+.splash-bar i{display:block;height:100%;width:0;border-radius:99px;overflow:hidden;transition:width 7s cubic-bezier(.12,.7,.25,1)}
+.splash-bar i::before{content:"";display:block;height:100%;width:58.2cqw;background:linear-gradient(90deg,#10e03a,#7a2fd0 62%,#ff1744);box-shadow:0 0 2cqw rgba(120,60,220,.6)}
+.splash.go .splash-bar i{width:92%}
+.splash.is-full .splash-bar i{width:100%;transition:width .3s ease-out}
+.splash-text{position:absolute;left:0;right:0;top:68.7%;margin:0;transform:translateY(-50%);text-align:center;color:#a2a2b0;font-size:2.2cqw;letter-spacing:.55em;padding-left:.55em}
+.splash-text b{font-weight:400;animation:splash-dot 1.2s infinite both}
+.splash-text b:nth-child(2){animation-delay:.2s}.splash-text b:nth-child(3){animation-delay:.4s}
+@keyframes splash-dot{0%,20%{opacity:.15}50%{opacity:1}100%{opacity:.15}}
+@keyframes splash-pulse{0%,100%{transform:translate(-50%,-50%) scale(1)}50%{transform:translate(-50%,-50%) scale(1.04)}}
+@media (prefers-reduced-motion:reduce){.splash-logo,.splash-text b{animation:none}.splash-bar i{transition:none}}
 
 /* Bow photos fill the whole card picture (the photos are square, so nothing is cropped or boxed in) */
 .equipment-card .bow-art { height: auto; aspect-ratio: 1 / 1; }

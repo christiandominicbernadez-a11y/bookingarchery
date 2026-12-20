@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>CSU Archery Club | Equipment Reservations</title>
   <script>try{var t=localStorage.getItem("csuac-theme");if(t&&t!=="green")document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
-  <link rel="stylesheet" href="style.css?v=20261221">
+  <link rel="stylesheet" href="style.css?v=20261224">
   <link rel="manifest" href="manifest.webmanifest">
   <meta name="theme-color" content="#061a0f">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -17,7 +17,14 @@
 </head>
 <body>
   <!-- Loading screen: covers the page until we know whether the member is already signed in -->
-  <div id="splash" class="splash" role="status" aria-label="Loading"></div>
+  <div id="splash" class="splash" role="status" aria-label="Loading">
+    <div class="splash-stage">
+      <img src="CSU_-_AC_Emblem.png" alt="" class="splash-logo">
+      <p class="splash-title">CSU Archery Club Reservations</p>
+      <div class="splash-bar"><i></i></div>
+      <p class="splash-text">LOADING<b>.</b><b>.</b><b>.</b></p>
+    </div>
+  </div>
 
   <!-- Login screen -->
   <main id="login-screen" class="login-layout">
