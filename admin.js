@@ -979,14 +979,9 @@ function downloadMembersXlsx() {
   link.download = `csuac-members-${today()}.xlsx`; document.body.appendChild(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(link.href), 2000);
 }
 $('print-members').addEventListener('click', () => printMembersList());
-// Only people who signed up on the website this semester (the semester starts on the renewal start date)
+// Only members who already signed in on the website (they typed their name and made a password)
 $('print-websignups').addEventListener('click', () => {
-  if (WEB_MISSING) { alert('Run SQL file 19 in Supabase first (see the steps), then reload this page.'); return; }
-  const start = RENEW.start ? new Date(RENEW.start + 'T00:00:00+08:00') : null;
-  if (!start && !confirm('No semester start date is set in "Semester renewal". This will print ALL website sign-ups so far. Continue?')) return;
-  const from = start ? RENEW.start : 'the beginning';
-  printMembersList(m => WEB_SIGNUP[m.member_id] && (!start || new Date(WEB_SIGNUP[m.member_id]) >= start),
-    'LIST OF NEW MEMBERS (WEBSITE SIGN-UPS)', `No approved website sign-ups since ${from}.`);
+  printMembersList(m => !!m.pw_set_at, 'LIST OF MEMBERS (SIGNED IN ON THE WEBSITE)', 'Nobody has signed in on the website yet.');
 });
 $('print-members-xlsx').addEventListener('click', downloadMembersXlsx);
 $('year-lock-all').addEventListener('change', e => setYearLockAll(e.target.checked));
