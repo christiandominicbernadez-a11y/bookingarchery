@@ -940,8 +940,10 @@ function listRows(only) {
 }
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
 function printMembersList(only, title, empty) {
-  const rows = listRows(only);
-  if (!rows.length) { alert(empty || 'There are no active members to print.'); return; }
+  const all = listRows(only), rows = all.filter(r => r.name);   // members with no name yet are left out
+  const noName = all.length - rows.length;
+  if (!rows.length) { alert(empty || (noName ? `${noName} member${noName === 1 ? ' has' : 's have'} no name yet, so nobody can be printed.` : 'There are no active members to print.')); return; }
+  if (noName && !confirm(`${noName} member${noName === 1 ? ' has' : 's have'} no name yet and will NOT be printed.\n\nPrint the other ${rows.length}?`)) return;
   const noYear = rows.filter(r => !r.year).length, noProg = rows.filter(r => !r.program).length;
   if ((noYear || noProg) && !confirm(`${noYear} member${noYear === 1 ? ' has' : 's have'} no year level and ${noProg} ${noProg === 1 ? 'has' : 'have'} no program.\n\nTheir cells will be blank on the printed list. Print anyway?\n\n(Press Cancel, then use the "Missing year" filter to fill them in.)`)) return;
   const sign = $('print-sign') && $('print-sign').checked;
