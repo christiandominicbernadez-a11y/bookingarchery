@@ -62,6 +62,7 @@ async function fetchAllReservations() {
 let MERCH = [], MERCH_MISSING = false;
 let MAINT = [], EQUIP_MISSING = false;
 let ANN = [], ANN_MISSING = false;
+let WEB_SIGNUP = {}, WEB_MISSING = false;
 let YEAR_MISSING = false, YEAR_LOCK_ALL = false, REQUESTS = [], RENEW = { start: '', end: '' }, RENEW_MISSING = false;
 
 async function loadAll() {
@@ -96,6 +97,8 @@ async function loadAll() {
   try {
     const rs = await sb.from('app_settings').select('key, value').in('key', ['renew_start', 'renew_end']);
     RENEW = { start: '', end: '' }; (rs.data || []).forEach(r => { RENEW[r.key.replace('renew_', '')] = r.value; });
+    const ws = await sb.from('members').select('member_id, web_signup_at'); WEB_SIGNUP = {}; WEB_MISSING = !!ws.error;
+    (ws.data || []).forEach(r => { if (r.web_signup_at) WEB_SIGNUP[r.member_id] = r.web_signup_at; });
     const rq = await sb.rpc('officer_list_requests'); RENEW_MISSING = !!rq.error; REQUESTS = rq.error ? [] : (rq.data || []);
   } catch (e) { RENEW_MISSING = true; REQUESTS = []; }
   MEMBER_TOTAL = MEMBERS.length;
@@ -930,21 +933,21 @@ async function setYearLockAll(on) {
 
 // ----- Printable members list -----
 function academicYear() { const d = new Date(), y = d.getFullYear(); return d.getMonth() >= 5 ? `${y} – ${y + 1}` : `${y - 1} – ${y}`; }
-function listRows() {
+function listRows(only) {
   const nm = m => (m.official_name || m.full_name || '').trim();
-  return MEMBERS.filter(m => m.active !== false).map(m => ({ id: m.member_id, name: nm(m), program: m.program || '', year: m.year_level || '' }))
+  return MEMBERS.filter(m => m.active !== false && (!only || only(m))).map(m => ({ id: m.member_id, name: nm(m), program: m.program || '', year: m.year_level || '' }))
     .sort((a, b) => (a.name ? 0 : 1) - (b.name ? 0 : 1) || a.name.toLowerCase().localeCompare(b.name.toLowerCase()) || a.id.localeCompare(b.id));
 }
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
-function printMembersList() {
-  const rows = listRows();
-  if (!rows.length) { alert('There are no active members to print.'); return; }
+function printMembersList(only, title, empty) {
+  const rows = listRows(only);
+  if (!rows.length) { alert(empty || 'There are no active members to print.'); return; }
   const noYear = rows.filter(r => !r.year).length, noProg = rows.filter(r => !r.program).length;
   if ((noYear || noProg) && !confirm(`${noYear} member${noYear === 1 ? ' has' : 's have'} no year level and ${noProg} ${noProg === 1 ? 'has' : 'have'} no program.\n\nTheir cells will be blank on the printed list. Print anyway?\n\n(Press Cancel, then use the "Missing year" filter to fill them in.)`)) return;
   const sign = $('print-sign') && $('print-sign').checked;
   const cols = sign ? 6 : 5, base = new URL('.', location.href).href;
   const body = rows.map((r, i) => `<tr><td class="c">${i + 1}</td><td class="c">${esc(r.id)}</td><td>${esc(r.name) || '<i>(name not entered yet)</i>'}</td><td>${esc(r.program)}</td><td class="c">${esc(r.year)}</td>${sign ? '<td></td>' : ''}</tr>`).join('');
-  const html = `<!doctype html><html><head><meta charset="utf-8"><title>List of Members</title><style>
+  const html = `<!doctype html><html><head><meta charset="utf-8"><title>${title || 'List of Members'}</title><style>
     @page { size: A4; margin: 8mm 10mm 20mm; }
     body { margin: 0; font-family: Arial, Helvetica, sans-serif; color: #000; }
     table { width: 100%; border-collapse: collapse; font-size: 11.5pt; }
@@ -958,7 +961,7 @@ function printMembersList() {
   </style></head><body>
   <table><thead>
     <tr class="lh"><td colspan="${cols}"><img src="${base}letterhead.jpg"></td></tr>
-    <tr class="ttl"><td colspan="${cols}">LIST OF MEMBERS<br>A.Y. ${academicYear()}</td></tr>
+    <tr class="ttl"><td colspan="${cols}">${title || 'LIST OF MEMBERS'}<br>A.Y. ${academicYear()}</td></tr>
     <tr><th style="width:9%">NO.</th><th style="width:16%">ID NUMBER</th><th>FULL NAME<br><small>(Last Name, First Name, Middle Initial)</small></th><th style="width:17%">PROGRAM</th><th style="width:8%">YEAR</th>${sign ? '<th style="width:20%">SIGNATURE</th>' : ''}</tr>
   </thead><tbody>${body}</tbody></table>
   <div class="foot">CSU Archery Club | csuarcheryclubmaincampus@gmail.com | List of Members</div></body></html>`;
@@ -973,7 +976,16 @@ function downloadMembersXlsx() {
   const link = document.createElement('a'); link.href = URL.createObjectURL(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
   link.download = `csuac-members-${today()}.xlsx`; document.body.appendChild(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(link.href), 2000);
 }
-$('print-members').addEventListener('click', printMembersList);
+$('print-members').addEventListener('click', () => printMembersList());
+// Only people who signed up on the website this semester (the semester starts on the renewal start date)
+$('print-websignups').addEventListener('click', () => {
+  if (WEB_MISSING) { alert('Run SQL file 19 in Supabase first (see the steps), then reload this page.'); return; }
+  const start = RENEW.start ? new Date(RENEW.start + 'T00:00:00+08:00') : null;
+  if (!start && !confirm('No semester start date is set in "Semester renewal". This will print ALL website sign-ups so far. Continue?')) return;
+  const from = start ? RENEW.start : 'the beginning';
+  printMembersList(m => WEB_SIGNUP[m.member_id] && (!start || new Date(WEB_SIGNUP[m.member_id]) >= start),
+    'LIST OF NEW MEMBERS (WEBSITE SIGN-UPS)', `No approved website sign-ups since ${from}.`);
+});
 $('print-members-xlsx').addEventListener('click', downloadMembersXlsx);
 $('year-lock-all').addEventListener('change', e => setYearLockAll(e.target.checked));
 
